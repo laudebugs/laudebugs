@@ -2,6 +2,13 @@
 
 This file was generated using [@jscutlery/semver](https://github.com/jscutlery/semver).
 
+## 0.3.0 (2026-12-02)
+
+- The package has its code again: 0.2.1 on npm held only `package.json`.
+- Files moved under `dist/`, and the build is CommonJS only. Importing the package by name works from `require` and from ES modules; imports of files inside 0.1.0 no longer resolve.
+- `getEnumValues` is available from `latest` for the first time.
+- Known problems: `DeepPartial` does not make keys optional, `filterKeys` declares the wrong return type, and `getEnumValues` also returns the names of a numeric enum.
+
 ## [0.2.5](https://github.com/laudebugs/laudebugs/compare/types-0.2.4...types-0.2.5) (2024-02-05)
 
 ### ⚙️ Chores

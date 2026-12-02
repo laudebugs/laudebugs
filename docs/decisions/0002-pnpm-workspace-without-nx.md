@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (owner, 2026-12-02)
 - **Date:** 2026-12-02
+- **Amended:** 2026-12-02, publishing returned, as [ADR 0003](0003-publish-from-tags-with-trusted-publishing.md).
 - **Plan:** [adopt-scaffold.md](../plans/adopt-scaffold.md)
 
 ## Context

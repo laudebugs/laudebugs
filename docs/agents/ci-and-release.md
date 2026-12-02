@@ -20,4 +20,4 @@
 
 ## Releases
 
-Nothing publishes from CI. The previous pipeline (Nx and `@jscutlery/semver` with a stored npm token) was removed on 2026-12-02. Publishing gets its own plan, with npm trusted publishing preferred over a stored token.
+A pushed tag `<package folder>-v<version>` publishes that package with npm trusted publishing; see [releasing](../guides/releasing.md) and [ADR 0003](../decisions/0003-publish-from-tags-with-trusted-publishing.md). Merging publishes nothing.

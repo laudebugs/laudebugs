@@ -1,0 +1,85 @@
+# R1: The release workflow
+
+| Field | Value |
+|---|---|
+| ID | `R1` |
+| Status | `done` |
+| Plan | [plan](../../plans/publishing.md), D1 and D2 |
+| Depends on | P1 |
+| ADRs | [0003](../../decisions/0003-publish-from-tags-with-trusted-publishing.md) |
+| Branch | `ci/r1-release-workflow` |
+| PR title | `ci: publish packages from version tags` |
+| Size | M |
+| PR | — |
+
+## Goal
+
+See the plan.
+
+## Context
+
+- [plan](../../plans/publishing.md)
+
+## Scope
+
+**In scope:** `release.yml`, the release plan script, the guide, `@laudebugs/types` 0.3.0.
+
+**Out of scope:** pushing a release tag; the `codemirror-ts` package.
+
+## Target files
+
+| File | Change |
+|---|---|
+| `.github/workflows/release.yml` | (new) |
+| `scripts/release-plan.mjs` | (new) tag to package, version and dist-tag |
+| `docs/guides/releasing.md` | (new) |
+
+## Steps
+
+- [x] Write and test the tag rules.
+- [x] Write the workflow and lock its actions.
+- [x] Set `types` to 0.3.0.
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+|---|---|
+| A tag that disagrees with `package.json` | Refused |
+| A prerelease | Never `latest` |
+| A tag on a commit that is not on `main` | Refused by the workflow |
+
+## Acceptance criteria
+
+The script tests pass, and a rehearsal run packs the package.
+
+## Tests
+
+`scripts/test/release-plan.test.mjs`.
+
+## Verification
+
+```sh
+make check
+make test
+```
+
+## Docs to update
+
+`AGENTS.md`, `docs/agents/ci-and-release.md`.
+
+## Risks and open questions
+
+In the plan.
+
+## Definition of done
+
+- [ ] Claimed: no separate claim commit
+- [x] Follows the applicable guidelines
+- [ ] `/code-review` run per `AGENTS.md`
+- [ ] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Moved to `done/`; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-02. Built as described. The workflow has not run, and nothing has been published through it.
