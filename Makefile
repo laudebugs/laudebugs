@@ -5,7 +5,7 @@
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
 
-check: check-docs check-code ## Everything CI runs on a pull request
+check: check-docs check-code ## Docs checks, lint, type-check and build
 
 check-docs: ## Todo board, doc index, and fact-check log checks (no network, no build)
 	node scripts/check-todos.mjs
