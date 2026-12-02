@@ -1,42 +1,30 @@
-# See http://help.github.com/ignore-files/ for more about ignoring files.
-
-# compiled output
-dist
-tmp
-/out-tsc
-
-# dependencies
-node_modules
-
-# IDEs and editors
-/.idea
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
-
-# IDE - VSCode
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
-
-# misc
-/.sass-cache
-/connect.lock
-/coverage
-/libpeerconnection.log
-npm-debug.log
-yarn-error.log
-testem.log
-/typings
-
-# System Files
+# OS and editors
 .DS_Store
-Thumbs.db
-.nx
+._*
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
 
-.angular
+# Secrets: commit only the .example files
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.key
+
+# Logs and local state
+*.log
+.pnpm-store/
+node_modules/
+target/
+dist/
+coverage/
+
+# Worktrees created inside the repo, and per-machine agent settings
+.worktrees/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

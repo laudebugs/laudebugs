@@ -1,0 +1,5 @@
+packages:
+  - packages/*
+
+# A release must be a week old before it can be installed; dependabot waits the same week.
+minimumReleaseAge: 10080
