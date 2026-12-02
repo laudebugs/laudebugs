@@ -15,4 +15,4 @@
  */
 
 export const getEnumValues = <E extends Record<string, any>>(enumObject: E) =>
-	Object.keys(enumObject).map((key) => enumObject[key as keyof E]);
+  Object.keys(enumObject).map((key) => enumObject[key as keyof E]);
