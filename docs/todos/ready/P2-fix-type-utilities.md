@@ -1,4 +1,4 @@
-# P2: Fix DeepPartial, filterKeys' return type and numeric enums
+# P2: Fix DeepPartial and three helpers
 
 | Field | Value |
 |---|---|
@@ -33,6 +33,7 @@ Found 2026-12-02 while adding the first tests. The behaviour predates the restru
 | `packages/types/src/lib/deep-partial.ts` | The mapped type lacks `?`, so `DeepPartial<{ a: { b: number } }>` still requires `a` |
 | `packages/types/src/lib/filtered-keys.ts` | The return type picks keys whose values extend `RegExp`; the function filters key names |
 | `packages/types/src/lib/get-enum-values.ts` | For a numeric enum it returns the names as well as the numbers |
+| `packages/types/src/lib/get-constructor-params.ts` | It reads the first parentheses in the class's source, so a method declared before the constructor wins |
 
 ## Steps
 
@@ -46,6 +47,7 @@ Found 2026-12-02 while adding the first tests. The behaviour predates the restru
 |---|---|
 | `DeepPartial<{ a: { b: number } }>` given `{}` | Type-checks |
 | A numeric enum | Only its numbers |
+| A class with a method before its constructor | The constructor's parameters |
 
 ## Acceptance criteria
 

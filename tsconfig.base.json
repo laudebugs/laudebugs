@@ -5,7 +5,7 @@
     "module": "nodenext",
     "strict": true,
     "declaration": true,
-    "sourceMap": true,
+    "sourceMap": false,
     "declarationMap": false,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true

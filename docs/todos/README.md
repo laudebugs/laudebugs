@@ -20,5 +20,3 @@ The work board. **One todo is one pull request.** The folder is the state.
 - Exempt from needing a todo: bot PRs, CI maintenance, typos, bug fixes recorded in [bugs/](../bugs/README.md), refreshes of generated files.
 - Todos must be low-level enough to execute: exact paths, signatures, edge cases, and the literal verification commands. Vague bullets are not todos.
 - When a todo is done, add an **Implementation Record** (dated): what was built, deviations from the sketch, what is still open.
-
-The scaffold's own wishlist is in [ready/README.md](ready/README.md). It is a table of ideas, not todos.

@@ -67,7 +67,7 @@ scripts/                            repo tooling (todo board, doc-index check, w
 `make help` lists everything. The ones you will use:
 
 ```
-make check     # docs checks + your stack's gates: exactly what CI runs
+make check     # docs checks, lint, type-check and build; CI also runs make test
 make todos     # print the todo board (derived; never committed)
 make doctor    # are the required tools installed?
 make ci        # the whole fast lane locally

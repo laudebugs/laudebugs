@@ -10,7 +10,7 @@
 | Branch | `chore/adopt-scaffold-workspace` |
 | PR title | `chore: adopt the scaffold shape as a pnpm workspace` |
 | Size | L (mostly copied and deleted files; not worth splitting) |
-| PR | — |
+| PR | [#8](https://github.com/laudebugs/laudebugs/pull/8) |
 
 ## Goal
 
@@ -73,11 +73,11 @@ In the plan.
 
 - [ ] Claimed: not done as a separate first commit; the board did not exist before this change
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`
-- [ ] `/writing-review` run on any prose
+- [x] Code review run (2026-12-02); findings and fixes in commit messages
+- [x] Writing review run (2026-12-02)
 - [x] `make check` and `make test` green
 - [x] Moved to `done/`; plan updated; Implementation Record added
 
 ## Implementation Record
 
-2026-12-02. Built as described. Not done: code review, writing review, and anything that publishes.
+2026-12-02. Built as described. The code and writing reviews found that a clean checkout still packed an empty package (fixed with a `prepack` script), gaps in the CI gate, and stale scaffold text; all are fixed. Not done: anything that publishes, turning on private vulnerability reporting, and wiring a duplication check (`.jscpd.json` is present but no target runs it).

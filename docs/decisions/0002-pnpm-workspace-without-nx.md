@@ -16,7 +16,7 @@ pnpm workspaces and `pnpm -r` run the packages. TypeScript's compiler builds the
 
 - No task cache or affected-only runs. With one small package this costs nothing noticeable.
 - The Angular stub and the playground are gone from the tree; git history keeps them (last at `27082c3`).
-- `@laudebugs/types` builds to CommonJS only. 0.1.0 on npm also shipped an `index.mjs`; ES modules can still use named imports, which a test checks.
+- `@laudebugs/types` builds to CommonJS only, under `dist/`. 0.1.0 on npm had `index.js`, `index.mjs`, `index.d.ts` and `lib/` at the package root. Importing the package by name still works, with named imports from ES modules (tested); an import of a file inside 0.1.0 would break.
 - Releasing needs new work before the next publish.
 
 ## Alternatives considered

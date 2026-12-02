@@ -34,6 +34,7 @@ describe('helpers', () => {
   });
 });
 
+// Vitest does not check these assertions; `pnpm typecheck` does, and CI runs it.
 describe('types', () => {
   it('ValueOf is the union of the values', () => {
     expectTypeOf<ValueOf<{ a: 1; b: 'two' }>>().toEqualTypeOf<1 | 'two'>();

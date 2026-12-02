@@ -60,7 +60,3 @@ scripts/worktree-clean.sh feat/b2a-login-form   # refuses unless the PR is MERGE
 ```
 
 `git worktree list` should show only live work.
-
-## Releases
-
-After a version PR merges, merge nothing else until the release run completes: `gh run list --workflow release.yml --limit 1 --json status,conclusion`.

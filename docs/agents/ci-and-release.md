@@ -12,7 +12,7 @@
 
 ## Supply chain
 
-- Pin actions: `gh actions-lock` records each tag's commit in `.github/workflows/actions.lock`; a CI job verifies it.
+- Pin actions: `gh actions-lock` records each tag's commit in `.github/workflows/actions.lock`; the `lockfile` job in `ci.yml` verifies it.
 - Dependabot weekly with a cooldown, and the same minimum release age in your package manager.
 - Every audit or licence ignore carries a reason and a review date.
 - Workflows that handle untrusted PR code use `pull_request_target` only to read, never to run PR code; pass PR fields through `env:`, never `${{ }}` inside `run:`.

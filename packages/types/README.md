@@ -6,7 +6,7 @@
 npm i @laudebugs/types
 ```
 
-Version 0.2.1 on npm was published without its code. Until a newer version is published, install the default (`latest`) version, 0.1.0, which has no `getEnumValues`.
+Version 0.2.1 on npm was published without its code. The default (`latest`) version, 0.1.0, has no `getEnumValues`; for that, install `@laudebugs/types@0.2.0`.
 
 ## Utility types
 
@@ -19,8 +19,8 @@ Version 0.2.1 on npm was published without its code. Until a newer version is pu
 
 ## Helpers
 
-| Function                      | What it returns                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `getEnumValues(enum)`         | The values of a string enum. For a numeric enum it also returns the names                                    |
-| `filterKeys(object, pattern)` | The keys of the object that match the regular expression. Its declared return type is wrong for most objects |
-| `getConstructorParams(class)` | The parameter names in a class's constructor, read from its source text                                      |
+| Function                      | What it returns                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getEnumValues(enum)`         | The values of a string enum. For a numeric enum it also returns the names                                                                                  |
+| `filterKeys(object, pattern)` | The keys of the object that match the regular expression. Its declared return type is wrong for most objects                                               |
+| `getConstructorParams(class)` | The names inside the first parentheses of the class's source text. That is the constructor's parameters only when nothing with parentheses comes before it |

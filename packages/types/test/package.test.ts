@@ -1,4 +1,5 @@
-// A published version of this package once held nothing but package.json, so this packs it and loads what comes out.
+// A published version of this package once held nothing but package.json, so this packs it as a clean checkout
+// would, with nothing built beforehand, and loads what comes out.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ let installed: string;
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'types-pack-'));
-  execFileSync('pnpm', ['run', 'build'], { cwd: root, stdio: 'pipe' });
+  rmSync(join(root, 'dist'), { recursive: true, force: true });
   execFileSync('pnpm', ['pack', '--pack-destination', dir], { cwd: root, stdio: 'pipe' });
   const tarball = readdirSync(dir).find((name) => name.endsWith('.tgz'));
   if (!tarball) throw new Error('pnpm pack wrote no tarball');
