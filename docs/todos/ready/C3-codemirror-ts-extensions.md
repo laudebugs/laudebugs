@@ -1,0 +1,81 @@
+# C3: The CodeMirror extensions and a browser check
+
+| Field | Value |
+|---|---|
+| ID | `C3` |
+| Status | `ready` |
+| Plan | [plan](../../plans/codemirror-ts.md), D4, D5 |
+| Depends on | C2 |
+| ADRs | None |
+| Branch | `feat/c3-codemirror-ts-extensions` |
+| PR title | `feat(codemirror-ts): add completions, errors and hover to CodeMirror` |
+| Size | M |
+| PR | — |
+
+## Goal
+
+One function returns CodeMirror extensions for completions, error underlines and hover types, fed by the client.
+
+## Context
+
+- [plan](../../plans/codemirror-ts.md)
+
+## Scope
+
+**In scope:** the files below.
+
+**Out of scope:** publishing; the blog.
+
+## Target files
+
+| File | Change |
+|---|---|
+| `packages/codemirror-ts/src/extensions.ts` | (new) `typescript(client)` |
+| `packages/codemirror-ts/src/index.ts` | (new) the public exports |
+| `packages/codemirror-ts/demo/` | (new) a page and worker to try it |
+
+## Steps
+
+- [ ] Implement the completion source, linter and hover tooltip.
+- [ ] Drop replies that arrive for text that has since changed.
+- [ ] Build the demo and check it in a real browser.
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+|---|---|
+| Typing faster than the worker replies | No underline or suggestion from stale text |
+| The worker is not ready yet | Typing works; results appear when it is |
+| Escape with suggestions open | Closes them and goes no further |
+
+## Acceptance criteria
+
+In a real browser the demo shows a completion, an error underline that clears when fixed, and a hover type, with no console errors.
+
+## Tests
+
+Vitest for the sources using `EditorState`; the browser check recorded in the PR.
+
+## Verification
+
+```sh
+make check
+make test
+```
+
+## Docs to update
+
+`packages/codemirror-ts/README.md`, `docs/agents/layout.md`.
+
+## Risks and open questions
+
+None.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [ ] Follows the applicable guidelines
+- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [ ] `/writing-review` run on any prose
+- [ ] `make check` and `make test` green
+- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
