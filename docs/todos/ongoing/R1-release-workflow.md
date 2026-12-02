@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `R1` |
-| Status | `done` |
+| Status | `ongoing` |
 | Plan | [plan](../../plans/publishing.md), D1 and D2 |
 | Depends on | P1 |
 | ADRs | [0003](../../decisions/0003-publish-from-tags-with-trusted-publishing.md) |
 | Branch | `ci/r1-release-workflow` |
 | PR title | `ci: publish packages from version tags` |
 | Size | M |
-| PR | — |
+| PR | [#10](https://github.com/laudebugs/laudebugs/pull/10) |
 
 ## Goal
 
@@ -75,11 +75,11 @@ In the plan.
 
 - [ ] Claimed: no separate claim commit
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`
-- [ ] `/writing-review` run on any prose
+- [x] Code review run (2026-12-02), with the new prose; findings and fixes in commit messages
+- [ ] A separate writing review
 - [x] `make check` and `make test` green
-- [x] Moved to `done/`; plan updated; Implementation Record added
+- [ ] Moved to `done/` once a rehearsal run has packed the package
 
 ## Implementation Record
 
-2026-12-02. Built as described. The workflow has not run, and nothing has been published through it.
+2026-12-02. Built as described. The workflow has not run: a rehearsal needs it on `main`. Nothing has been published through it.

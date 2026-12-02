@@ -15,7 +15,7 @@ A pushed tag `<package folder>-v<version>` publishes that one package from `rele
 ## Consequences
 
 - Merging publishes nothing; tagging is the release.
-- Whoever can push a tag can publish a commit that is already on `main`.
+- Whoever can push to the repository can publish. The workflow's check that a tagged commit is on `main` catches mistakes only: a tag runs the workflow file of its own commit. Limiting the `release` environment to the release tags, with a required reviewer, is the real control, and is a repository setting.
 - Versions and changelogs are kept by hand.
 
 ## Alternatives considered

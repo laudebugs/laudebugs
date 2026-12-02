@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `8ac3e60`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [adopt-scaffold](adopt-scaffold.md)
-- **Todos:** [R1](../todos/done/R1-release-workflow.md)
+- **Todos:** [R1](../todos/ongoing/R1-release-workflow.md)
 
 ## 1. Goal
 
@@ -26,10 +26,11 @@ npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) page, read
 
 ## 5. Order of work
 
-[R1](../todos/done/R1-release-workflow.md), then the first release of each package.
+[R1](../todos/ongoing/R1-release-workflow.md), then the first release of each package.
 
 ## 6. Risks and open questions
 
 - Nothing has been published through the workflow yet.
+- Both trusted publishers were set up on 2026-12-02 and must each publish within 2 days. `packages/codemirror-ts` does not exist yet, so its publisher may need to be added again.
 - The trusted publishers were set up on npmjs.com by the owner; a session cannot read them, so the first publish is their first check.
-- The `release` environment has no protection rule unless the owner adds one.
+- The `release` environment does not exist until it is created. Until the owner limits it to the release tags and adds a reviewer, anyone who can push to the repository can publish.

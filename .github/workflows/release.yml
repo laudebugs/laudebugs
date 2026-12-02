@@ -15,9 +15,9 @@ on:
 permissions:
   contents: read
 
-# One release at a time, never cancelled half way.
+# One run per tag, never cancelled half way. A shared group would drop a queued release when a newer one arrived.
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:

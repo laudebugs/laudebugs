@@ -17,6 +17,17 @@ test('a prerelease goes to its own dist-tag, never latest', () => {
   assert.equal(releasePlan('codemirror-ts-v0.1.0-alpha.0', read).dist_tag, 'alpha');
 });
 
+test('a prerelease cannot call itself latest', () => {
+  const sneaky = () => ({ name: '@x/types', version: '1.0.0-latest.0' });
+  assert.throws(() => releasePlan('types-v1.0.0-latest.0', sneaky), /cannot be a prerelease name/);
+});
+
+test('a release lower than latest is refused; a higher one, or one over a placeholder, is not', () => {
+  assert.throws(() => releasePlan('types-v0.3.0', read, '0.10.0'), /would move latest back/);
+  assert.equal(releasePlan('types-v0.3.0', read, '0.1.0').dist_tag, 'latest');
+  assert.equal(releasePlan('types-v0.3.0', read, '0.0.0-bootstrap.0').dist_tag, 'latest');
+});
+
 test('a tag that disagrees with package.json is refused', () => {
   assert.throws(() => releasePlan('types-v0.4.0', read), /is at 0\.3\.0/);
 });
