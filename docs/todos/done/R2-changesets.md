@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `R2` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/publishing.md), D3 |
 | Depends on | R1 |
 | ADRs | [0004](../../decisions/0004-release-with-changesets-on-merge.md) |
 | Branch | `ci/r2-changesets` |
 | PR title | `ci: release with Changesets when changes merge to main` |
 | Size | M |
-| PR | — |
+| PR | [#11](https://github.com/laudebugs/laudebugs/pull/11) |
 
 ## Goal
 
@@ -38,8 +38,8 @@ Merging a change with a changeset ends in a published, tagged version with no fu
 
 - [x] Add Changesets and the workflow.
 - [x] Rehearse versioning and packing locally.
-- [ ] The owner changes the repository settings.
-- [ ] A first release goes through the workflow.
+- [x] The owner changes the repository settings.
+- [x] A first release goes through the workflow.
 
 ## Edge cases (must be covered)
 
@@ -75,8 +75,12 @@ make test
 ## Definition of done
 
 - [x] Claimed: this file starts in `ongoing/`
-- [ ] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` after the first release; Implementation Record added
+- [x] Follows the applicable guidelines
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` after the first release; Implementation Record added
+
+## Implementation Record
+
+2026-12-02. First release through the workflow: the changeset for `@laudebugs/types` opened pull request #17, which merged itself once `gate` passed, and 0.4.0 was published and tagged. It needed one fix on the way ([#18](https://github.com/laudebugs/laudebugs/pull/18)): `main` requires signed commits, so the version commit is now made through the API.

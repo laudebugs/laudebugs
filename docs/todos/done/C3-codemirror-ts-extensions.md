@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `C3` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts.md), D4, D5 |
 | Depends on | C2 |
 | ADRs | None |
 | Branch | `feat/c3-codemirror-ts-extensions` |
 | PR title | `feat(codemirror-ts): add completions, errors and hover to CodeMirror` |
 | Size | M |
-| PR | — |
+| PR | [#19](https://github.com/laudebugs/laudebugs/pull/19) |
 
 ## Goal
 
@@ -38,11 +38,11 @@ One function returns CodeMirror extensions for completions, error underlines and
 
 ## Steps
 
-- [ ] Implement the completion source, linter and hover tooltip.
-- [ ] Drop replies that arrive for text that has since changed.
-- [ ] Ask once per word: give CodeMirror a `validFor` pattern, so further letters filter the list without a request.
-- [ ] Check for errors only after about 300 ms without typing.
-- [ ] Build the demo and check it in a real browser.
+- [x] Implement the completion source, linter and hover tooltip.
+- [x] Drop replies that arrive for text that has since changed.
+- [x] Ask once per word: give CodeMirror a `validFor` pattern, so further letters filter the list without a request.
+- [x] Check for errors only after about 300 ms without typing.
+- [x] Build the demo and check it in a real browser.
 
 ## Edge cases (must be covered)
 
@@ -82,9 +82,13 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-02. Deviation from the sketch: the extensions have their own entry, `@laudebugs/codemirror-ts/codemirror`, so that a worker does not bundle CodeMirror. Checked in headless Chrome against the demo: ready in about 330 ms served locally; an error underlined and cleared once fixed; `total.` offered number methods, and typing on filtered the list with no further request; Escape closed the list without reaching the page, and reached it with no list open; hover showed `const total: number`; no console errors. The demo's worker was about 1.0 MB gzipped, TypeScript included. Review found that editors sharing a client got each other's answers, and that typing `/` opened the list; both are fixed. Left: a suggestion list may not open if a quote and a `-` or space are typed within CodeMirror's 100 ms delay, until the next letter. Not checked: a phone, a screen reader, Firefox or Safari.

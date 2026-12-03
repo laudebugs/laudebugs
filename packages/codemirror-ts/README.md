@@ -1,16 +1,79 @@
 # @laudebugs/codemirror-ts
 
-TypeScript diagnostics, completions and hover types for one source file held in memory, with no server. It is being built as a TypeScript layer for [CodeMirror 6](https://codemirror.net/).
-
-**An early alpha.** `0.1.0-alpha.0` on npm has the TypeScript service only. The Web Worker client described below comes with the next release; the CodeMirror extensions are not written yet.
+Suggestions, error underlines and types on hover for a TypeScript editor built on [CodeMirror 6](https://codemirror.net/), with TypeScript running in a Web Worker and no server. The service underneath also works without CodeMirror.
 
 ## Install
 
 ```sh
-npm i @laudebugs/codemirror-ts@alpha typescript@6
+npm i @laudebugs/codemirror-ts typescript@6 @codemirror/state @codemirror/view @codemirror/autocomplete @codemirror/lint @codemirror/lang-javascript
 ```
 
-## Use
+TypeScript is large: bundled and minified it was about 1 MB gzipped, plus about 50 KB for the ES2022 library files (measured with esbuild on the demo). Load the editor only when someone is going to type.
+
+## In CodeMirror
+
+Start TypeScript in a worker and give the editor the extensions.
+
+```ts
+// types.worker.ts
+import { collectLibs, createTypeService, serve } from '@laudebugs/codemirror-ts';
+import ts from 'typescript';
+
+serve(self, async () => {
+  // libs.json maps file names, such as lib.es5.d.ts, to their text. See below.
+  const files: Record<string, string> = await (await fetch('/libs.json')).json();
+  return createTypeService({ ts, libs: collectLibs(['es2022'], (name) => files[name]) });
+});
+```
+
+A browser cannot read TypeScript's library files from `node_modules`, so write them into a file when you build:
+
+```js
+// build-libs.mjs
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { collectLibs } from '@laudebugs/codemirror-ts';
+
+const dir = dirname(createRequire(import.meta.url).resolve('typescript'));
+const libs = collectLibs(['es2022'], (name) => readFileSync(join(dir, name), 'utf8'));
+mkdirSync('public', { recursive: true });
+writeFileSync('public/libs.json', JSON.stringify(Object.fromEntries(libs)));
+```
+
+```ts
+// In the page
+import { connect } from '@laudebugs/codemirror-ts';
+import { typescript } from '@laudebugs/codemirror-ts/codemirror';
+import { javascript } from '@codemirror/lang-javascript';
+import { EditorView } from '@codemirror/view';
+
+const worker = new Worker(new URL('./types.worker.ts', import.meta.url), { type: 'module' });
+const client = connect(worker);
+// The editor shows no message of its own if TypeScript cannot start.
+client.ready.catch((error) => console.error(error));
+
+const view = new EditorView({
+  parent: document.querySelector('#editor') as HTMLElement,
+  extensions: [javascript({ typescript: true }), typescript(client)],
+});
+
+// When the editor goes away:
+view.destroy();
+client.dispose();
+worker.terminate();
+```
+
+- **One client and worker per editor.** A worker holds one source. A second editor on the same client gets no answers.
+- The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
+- Its suggestions replace other completion sources.
+- A suggestion list is asked for once per word; further letters filter it.
+- Errors are checked after typing pauses for 300 ms; set `errorDelayMs` to change that.
+- Escape closes a list that is showing, without the key press reaching the page around the editor.
+
+To try it: clone the repository, run `pnpm install`, then `pnpm --filter @laudebugs/codemirror-ts demo`.
+
+## The service by itself
 
 You supply TypeScript and its library files, so you choose the version and how they load.
 
@@ -18,7 +81,7 @@ You supply TypeScript and its library files, so you choose the version and how t
 import { collectLibs, createTypeService } from '@laudebugs/codemirror-ts';
 import ts from 'typescript';
 
-// readLib returns the text of a file such as lib.es5.d.ts from wherever your application keeps it.
+// readLib returns the text of a file such as lib.es5.d.ts, for example with readFileSync in Node.
 const service = createTypeService({
   ts,
   libs: collectLibs(['es2022'], readLib),
@@ -45,30 +108,9 @@ createTypeService({
 
 Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules.
 
-## In a Web Worker
+## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread.
-
-```ts
-// types.worker.ts
-import { collectLibs, createTypeService, serve } from '@laudebugs/codemirror-ts';
-import ts from 'typescript';
-
-serve(self, () => createTypeService({ ts, libs: collectLibs(['es2022'], readLib) }));
-```
-
-```ts
-// In the page
-import { connect } from '@laudebugs/codemirror-ts';
-
-const worker = new Worker(new URL('./types.worker.ts', import.meta.url), { type: 'module' });
-const client = connect(worker);
-client.update('const n: number = 1;\nn.');
-const { items } = await client.completions(23);
-
-client.dispose();
-worker.terminate();
-```
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
