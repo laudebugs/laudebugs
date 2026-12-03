@@ -1,0 +1,173 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+import { collectLibs, createTypeProject, createTypeService, type TypeServiceOptions } from '../src/index.js';
+
+const libDir = dirname(createRequire(import.meta.url).resolve('typescript'));
+const read = (name: string) => (existsSync(join(libDir, name)) ? readFileSync(join(libDir, name), 'utf8') : undefined);
+const libs = collectLibs(['es2022'], read);
+
+const codes = (found: { code: number }[]) => found.map((item) => item.code);
+// TypeScript's numbers for "cannot find module" and "type is not assignable".
+const MISSING = 2307;
+const MISMATCH = 2322;
+
+const SOURCE = "import { price } from 'shop';\nconst total: string = price;";
+const SHOP = 'node_modules/.pnpm/shop@1/node_modules/shop';
+const DEP = 'node_modules/.pnpm/dep@1/node_modules/dep';
+const BESIDE = 'node_modules/.pnpm/shop@1/node_modules/dep';
+const PRICE = "import type { N } from 'dep';\nexport declare const price: N;";
+// As pnpm lays packages out: `shop` and its own dependency are links into the store.
+const FILES: [string, string][] = [
+  [`${SHOP}/package.json`, '{ "name": "shop", "types": "index.d.ts" }'],
+  [`${SHOP}/index.d.ts`, PRICE],
+  [`${DEP}/index.d.ts`, 'export type N = number;'],
+];
+const LINKS: [string, string][] = [
+  ['node_modules/shop', SHOP],
+  [BESIDE, DEP],
+];
+
+describe.each([
+  ['alone', undefined],
+  ['sharing a registry', ts.createDocumentRegistry(true)],
+])('links, %s', (_, registry) => {
+  const options = (files = FILES, links = LINKS): TypeServiceOptions => ({
+    ts,
+    libs,
+    registry,
+    files: new Map(files),
+    links: new Map(links),
+  });
+  const service = (files = FILES, links = LINKS, source = SOURCE) => {
+    const made = createTypeService(options(files, links));
+    made.update(source);
+    return made;
+  };
+
+  it('resolves a linked package, and its dependencies from its real folder', () => {
+    expect(codes(service().diagnostics())).toEqual([MISMATCH]);
+    expect(codes(service(FILES, []).diagnostics())).toEqual([MISSING]);
+    // Without the dependency's link the type is unknown, and the mismatch goes.
+    expect(service(FILES, LINKS.slice(0, 1)).diagnostics()).toEqual([]);
+  });
+
+  it('names the real path when going to a definition', () => {
+    expect(service().definition(SOURCE.length - 2)[0]).toMatchObject({ file: `${SHOP}/index.d.ts`, here: false });
+  });
+
+  it('links a file', () => {
+    const typed = service(
+      [['store/shop.d.ts', 'export declare const price: number;']],
+      [['node_modules/shop/index.d.ts', 'store/shop.d.ts']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+    expect(typed.definition(SOURCE.length - 2)[0]).toMatchObject({ file: 'store/shop.d.ts' });
+  });
+
+  it('takes the longest of the links over a path', () => {
+    const typed = service(
+      [
+        ['a/shop/index.d.ts', 'export declare const price: string;'],
+        ['b/index.d.ts', 'export declare const price: number;'],
+      ],
+      [
+        ['node_modules', 'a'],
+        ['node_modules/shop', 'b'],
+      ],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('follows a link to a link', () => {
+    const typed = service(
+      [['store/index.d.ts', 'export declare const price: number;']],
+      [
+        ['node_modules/shop', 'other/node_modules/shop'],
+        ['other/node_modules/shop', 'store'],
+      ],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  // A folder link of a pack may hold a package's `package.json` only at the linked path.
+  it('uses a file supplied only under a link', () => {
+    const typed = service(
+      [
+        ['node_modules/shop/package.json', '{ "name": "shop", "exports": { ".": "./src/main.ts" } }'],
+        ['packages/shop/src/main.ts', 'export const price: number = 1;'],
+      ],
+      [['node_modules/shop', 'packages/shop']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+    expect(typed.definition(SOURCE.length - 2)[0]).toMatchObject({ file: 'packages/shop/src/main.ts' });
+  });
+
+  it('reads a whole package supplied only under a link', () => {
+    const typed = service(
+      [['node_modules/shop/index.d.ts', 'export declare const price: number;']],
+      [['node_modules/shop', 'packages/shop']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('keeps links under preserveSymlinks', () => {
+    const typed = createTypeService({ ...options(), compilerOptions: { preserveSymlinks: true } });
+    typed.update(SOURCE);
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('leaves an import unresolved where a link leads to nothing', () => {
+    expect(codes(service([], [['node_modules/shop', 'nowhere']]).diagnostics())).toEqual([MISSING]);
+  });
+
+  it('sees a file added at a real path, and a change to it', () => {
+    const typed = service([], [['node_modules/shop', 'packages/shop']]);
+    expect(codes(typed.diagnostics())).toEqual([MISSING]);
+    typed.addFile('packages/shop/index.d.ts', 'export declare const price: number;');
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+    typed.addFile('packages/shop/index.d.ts', 'export declare const price: string;');
+    expect(typed.diagnostics()).toEqual([]);
+  });
+
+  it('shows a document at a real path to those who import the package', () => {
+    const project = createTypeProject(options([], [['node_modules/shop', 'packages/shop']]));
+    const main = project.file('main.ts');
+    main.update(SOURCE);
+    const shop = project.file('packages/shop/index.ts');
+    shop.update('export const price: number = 1;');
+    expect(codes(main.diagnostics())).toEqual([MISMATCH]);
+    shop.update("export const price: string = '';");
+    expect(main.diagnostics()).toEqual([]);
+  });
+
+  it.each(['node_modules/shop', 'node_modules/shop/a.ts'])('refuses a document at %s', (name) => {
+    const project = createTypeProject(options([], [['node_modules/shop', 'packages/shop']]));
+    expect(() => project.file(name.endsWith('.ts') ? name : `${name}/index.ts`)).toThrow('under a link');
+  });
+
+  it.each([
+    ['packages/shop', 'store', 'no node_modules part'],
+    ['node_modules/../shop', 'store', 'not a relative path'],
+    ['node_modules/shop', '/store', 'not a relative path'],
+    ['node_modules/shop', 'node_modules/shop', 'leads back'],
+    ['node_modules/shop', 'node_modules/shop/inner', 'leads back'],
+  ])('refuses the link %s to %s', (from, to, why) => {
+    expect(() => createTypeService(options([], [[from, to]]))).toThrow(why);
+  });
+
+  it.each([
+    [
+      ['a/node_modules', 'b/node_modules'],
+      ['b/node_modules', 'a/node_modules'],
+    ],
+    [
+      ['a/node_modules', 'b/node_modules'],
+      ['b/node_modules/x', 'a/node_modules/x/y'],
+    ],
+  ] as [string, string][][])('refuses links in a circle: %j', (...links) => {
+    expect(() => createTypeService(options([], links))).toThrow('leads back');
+  });
+});

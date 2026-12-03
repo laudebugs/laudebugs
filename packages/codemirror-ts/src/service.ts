@@ -106,14 +106,19 @@ export interface TypeServiceOptions {
   /** Extra declarations the code may rely on, such as a `console` when no DOM library is loaded. */
   globals?: string;
   /**
-   * Added to the defaults of strict, ES2022, ES modules and, where `module` allows it, a bundler's resolution. `lib`, `noLib`, `types`, `noEmit` and
-   * `moduleDetection` are set by the service and cannot be changed.
+   * Added to the defaults of strict, ES2022, ES modules and, where `module` allows it, a bundler's resolution. `lib`,
+   * `noLib`, `types`, `noEmit`, `preserveSymlinks` and `moduleDetection` are set by the service and cannot be changed.
    */
   compilerOptions?: ts.CompilerOptions;
   /** Where the source is: a relative path ending in `.ts` or `.tsx`, such as `main.ts` or `examples/a.ts`. */
   fileName?: string;
   /** Files the source may import, by path, as for `addFile`. */
   files?: ReadonlyMap<string, string>;
+  /**
+   * Paths that stand for other paths, such as the links pnpm makes: each maps a path with a `node_modules` part to the
+   * path it leads to, and covers everything under it. The README says how they are followed. Fixed once made.
+   */
+  links?: ReadonlyMap<string, string>;
   /**
    * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
    * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source, globals and supplied files.
@@ -196,6 +201,40 @@ const GLOBALS = 'globals.d.ts';
 const relativePath = (path: string) =>
   !path.includes('\\') && path.split('/').every((part) => !['', '.', '..'].includes(part) && !part.startsWith('~'));
 
+// Far more than links in a layout lead through one another.
+const MOST_LINKS_FOLLOWED = 40;
+
+/** Returns where the links lead from a path: the path itself where none covers it. */
+const follower = (links: ReadonlyMap<string, string>, caller: string) => {
+  const refused = (from: string, why: string) => new Error(`${caller}: cannot take the link "${from}": ${why}`);
+  /** The longest linked path that is the path or a folder above it. */
+  const over = (path: string) => {
+    for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {
+      const from = path.slice(0, end);
+      if (links.has(from)) return from;
+    }
+    return undefined;
+  };
+  const follow = (path: string, never?: string) => {
+    let at = path;
+    for (let followed = 0; followed <= MOST_LINKS_FOLLOWED; followed++) {
+      const from = over(at);
+      if (from === undefined) return at;
+      if (from === never) throw refused(from, 'it leads back to itself');
+      at = `${links.get(from)}${at.slice(from.length)}`;
+    }
+    if (never !== undefined) throw refused(never, 'it leads back to itself, or through too many others');
+    return path;
+  };
+  for (const [from, to] of links) {
+    if (!relativePath(from) || !relativePath(to)) throw refused(from, `"${from}" or "${to}" is not a relative path`);
+    // Only under `node_modules` does TypeScript ask for the real path; elsewhere a file would be loaded twice.
+    if (!from.split('/').includes('node_modules')) throw refused(from, 'it has no node_modules part');
+  }
+  for (const [from, to] of links) follow(to, from);
+  return (path: string) => follow(path);
+};
+
 /** The package a module specifier names, or undefined for a path or a package's own `#` name. */
 const packageOf = (specifier: string) => {
   if (specifier === '' || /^[./#]|^node:/.test(specifier)) return undefined;
@@ -258,6 +297,8 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const reserved = new Set([GLOBALS, ...libs.keys()].map((name) => name.toLowerCase()));
   /** The project's own files, by their name in lower case. */
   const opened = new Map<string, string>();
+  const links = new Map(options.links);
+  const follow = follower(links, caller);
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
   if (globals !== undefined) files.set(declarations, globals);
   /** The version of each source file. Never reused: a name freed and taken again must not pass for the old text. */
@@ -286,6 +327,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     types: [],
     lib: undefined,
     noEmit: true,
+    preserveSymlinks: false,
   };
 
   /** The text of each supplied file. One is not a root, unless a file of the project is at its path. */
@@ -314,19 +356,29 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const shared = new Map<string, string>(
     registry ? [...libs].map(([name, text]) => [`/${name}`, versionOf(registry, text)]) : [],
   );
+  /** Where links lead from one of this service's paths. */
+  const target = (name: string) =>
+    links.size > 0 && name.startsWith(`${own}/`) ? `${own}/${follow(name.slice(own.length + 1))}` : name;
+  /** The path whose file answers for a path: itself where a file is there, even under a link. */
+  const held = (name: string) => (files.has(name) ? name : target(name));
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
     getScriptFileNames: () => [...files.keys()].filter((name) => !supplied.has(name) || views.has(name)),
-    getScriptVersion: (name) => versions.get(name) ?? shared.get(name) ?? '0',
+    getScriptVersion: (name) => versions.get(held(name)) ?? shared.get(name) ?? '0',
     getScriptSnapshot: (name) => {
-      const text = files.get(name);
+      const text = files.get(held(name));
       return text === undefined ? undefined : compiler.ScriptSnapshot.fromString(text);
     },
     getCurrentDirectory: () => '/',
     useCaseSensitiveFileNames: () => true,
     getDefaultLibFileName: () => '/lib.d.ts',
-    fileExists: (name) => files.has(name),
-    readFile: (name) => files.get(name),
+    fileExists: (name) => files.has(held(name)),
+    readFile: (name) => files.get(held(name)),
+    // Where the links lead, folders too; but a file supplied only under a link is its own real path.
+    realpath: (name) => {
+      const real = target(name);
+      return !files.has(real) && files.has(name) ? name : real;
+    },
   };
   // A registry of its own where none is given, so that a service made anew parses nothing twice.
   const documents = registry ?? compiler.createDocumentRegistry(true);
@@ -578,6 +630,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       if (reserved.has(lower) || lower === 'globals.ts' || opened.has(lower)) {
         throw new Error(`${caller}: fileName "${name}" is taken`);
       }
+      if (follow(name) !== name) throw new Error(`${caller}: fileName "${name}" is under a link`);
       const full = `${own}/${name}`;
       const twin = [...supplied.keys()].find((path) => path !== full && path.toLowerCase() === full.toLowerCase());
       if (twin !== undefined) {
