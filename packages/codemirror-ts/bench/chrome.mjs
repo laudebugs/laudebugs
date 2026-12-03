@@ -95,15 +95,24 @@ async function drive(profile, chrome) {
   const portFile = join(profile, 'DevToolsActivePort');
   const port = await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[0], 30_000);
   const listPages = async () =>
-    (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
+    (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json()).find(
+      (t) => t.type === 'page',
+    );
   // Chrome may not be listening yet, so a refused connection is only a reason to try again.
   const page = port && (await until(() => listPages().catch(() => undefined)));
   if (!page) throw new Error(`Chrome at ${chrome} did not open a page to drive`);
 
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error('could not connect to Chrome'));
+    const timer = setTimeout(() => reject(new Error('Chrome did not accept a connection in time')), COMMAND_LIMIT_MS);
+    socket.onopen = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    socket.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('could not connect to Chrome'));
+    };
   });
   let next = 0;
   const waiting = new Map();
