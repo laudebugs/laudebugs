@@ -1,5 +1,11 @@
 # @laudebugs/codemirror-ts
 
+## 0.8.0
+
+### Minor Changes
+
+- f911aff: `renderHover` and `renderDetails` options let the application draw the hover and a suggestion's details. If one throws or returns no element, the default is drawn and the error logged.
+
 ## 0.7.0
 
 ### Minor Changes
