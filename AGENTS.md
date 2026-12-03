@@ -59,7 +59,7 @@ scripts/                            repo tooling (todo board, doc-index check, w
 
 ## Environment quirks, dated, with the reason
 
-- **2026-12-02: nothing publishes from CI.** The old pipeline was removed; publishing needs its own plan. Do not run `npm publish` or `pnpm publish`.
+- **2026-12-02: a pushed tag `<package>-v<version>` publishes to npm** (`docs/guides/releasing.md`). Pushing one needs the owner's yes. Do not run `npm publish` or `pnpm publish` yourself.
 - **2026-12-02: `@laudebugs/types@0.2.1` on npm is empty** (only `package.json`). `packages/types/test/package.test.ts` packs and loads the package so that cannot pass unnoticed again.
 
 ## Run `make check` before every commit

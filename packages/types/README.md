@@ -6,7 +6,7 @@
 npm i @laudebugs/types
 ```
 
-Version 0.2.1 on npm was published without its code. The default (`latest`) version, 0.1.0, has no `getEnumValues`; for that, install `@laudebugs/types@0.2.0`.
+Version 0.2.1 on npm was published without its code; use 0.3.0 or later.
 
 ## Utility types
 

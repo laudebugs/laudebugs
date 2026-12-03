@@ -11,3 +11,4 @@ A plan is the design: what we build and why, the current state, the decisions, a
 | Plan | Status |
 |---|---|
 | [adopt-scaffold.md](adopt-scaffold.md) | Done |
+| [publishing.md](publishing.md) | In progress |

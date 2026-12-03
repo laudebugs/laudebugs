@@ -11,4 +11,5 @@ One file per hard-to-reverse decision. Agents must not assume a decision that is
 | ADR | Decision | Status | Plan |
 |---|---|---|---|
 | [0001](0001-record-decisions-as-adrs.md) | Record decisions as ADRs | Accepted | n/a |
+| [0003](0003-publish-from-tags-with-trusted-publishing.md) | Publish from tags with npm trusted publishing | Accepted | [publishing](../plans/publishing.md) |
 | [0002](0002-pnpm-workspace-without-nx.md) | A plain pnpm workspace, without Nx | Accepted | [adopt-scaffold](../plans/adopt-scaffold.md) |
