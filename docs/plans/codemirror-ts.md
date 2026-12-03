@@ -1,6 +1,6 @@
 # A TypeScript layer for CodeMirror
 
-- **Status:** In progress
+- **Status:** Done
 - **Date:** 2026-12-02
 - **Baseline:** `main` at `5346ad2`, inspected 2026-12-02
 - **Asked for by:** the owner
@@ -51,3 +51,7 @@ Read on 2026-12-02.
 - `latest` points at the placeholder until `0.1.0`.
 - Without the DOM library there are no suggestions for browser APIs. The blog's choice, not the package's.
 - The size was measured with esbuild, not with the blog's bundler.
+
+## 7. Outcome
+
+2026-12-03 (UTC). `@laudebugs/codemirror-ts` 0.1.0 is `latest` on npm, with provenance, released by the workflow from the `C3` changeset. A small app that installed it from npm into an empty folder, bundled with esbuild, passed ten checks in headless Chrome: ready in about 500 ms served locally, an error underlined and cleared, suggestions after a dot filtered with no further request, Escape, hover, no list after `/`, and no console errors. Not checked: phones, screen readers, Firefox, Safari. The blog does not use the package yet.
