@@ -1,3 +1,4 @@
+import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { defaultKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
@@ -19,6 +20,12 @@ const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get(
 const switches = (parameter: string, value: boolean) =>
   (new URLSearchParams(location.search).get(parameter)?.split(',') ?? []).map((name) => [name, value]);
 const features = Object.fromEntries([...switches('off', false), ...switches('on', true)]);
+// ?own=completions gives the editor a list of suggestions that is not this package's.
+const own = new URLSearchParams(location.search).has('own')
+  ? autocompletion({
+      override: [(context: CompletionContext) => ({ from: context.pos - 2, options: [{ label: 'ownSuggestion' }] })],
+    })
+  : [];
 const parent = document.querySelector('#editor') as HTMLElement;
 
 const started = performance.now();
@@ -34,6 +41,7 @@ const editors = Array.from({ length: count }, (_, i) => {
       javascript({ typescript: true }),
       keymap.of(defaultKeymap),
       typescript(client, features),
+      own,
     ],
   });
   return { view, client };

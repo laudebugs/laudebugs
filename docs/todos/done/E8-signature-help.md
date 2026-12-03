@@ -85,13 +85,15 @@ None.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
 ## Implementation Record
 
-2026-12-02. Built as described. The key that opens the hint is Mod-Shift-Space, and `(` or `,` typed opens it; nothing is asked until then. While open, it follows the cursor and closes outside the call, on Escape or when the editor loses focus. TypeScript is asked without a reason, so a hint does not follow the cursor into the body of a function passed as an argument. On by default. `signatureHelp` is optional on `TypeService` and `TypeClient`. The protocol is 5.
+2026-12-02. Built as described. The key that opens the hint is Mod-Shift-Space, and `(` or `,` typed opens it; nothing is asked until then. While open, it follows the cursor and closes outside the call, on Escape or when the editor loses focus. TypeScript is asked without a reason, so a hint does not follow the cursor into the `{ }` body of a function passed as an argument. On by default. `signatureHelp` is optional on `TypeService` and `TypeClient`. The protocol is 5.
 
 Verified in headless Chrome with browser checks and a screenshot.
+
+Review found that Escape closed the hint before a list from another extension; the hint's Escape is now a keymap below autocompletion's. Only one signature question is out at a time.

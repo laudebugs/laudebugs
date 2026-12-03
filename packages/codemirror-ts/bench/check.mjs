@@ -354,6 +354,45 @@ async function run(browser, url) {
     await signature(),
   );
 
+  await evaluate(`(() => {
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '\\n' }, selection: { anchor: view.state.doc.length + 1 } });
+  })()`);
+  await type('new Date(');
+  const counted = await until(async () => /^1\/\d+ /.test(await signature()), 5000);
+  check('among several signatures the active one is numbered', !!counted, await signature());
+
+  await loadDemo(browser, `${url}/?off=completions&own=completions`);
+  await evaluate('view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })');
+  await type('String(ow');
+  const both = await until(
+    async () => /ownSuggestion/.test(await text('.cm-tooltip-autocomplete')) && (await signature()),
+    5000,
+  );
+  await sleep(300);
+  await key(...ESCAPE);
+  await sleep(300);
+  const open = { list: !(await gone('.cm-tooltip-autocomplete')), hint: !(await gone('.cm-ts-signature')) };
+  await key(...ESCAPE);
+  const cleared = await until(() => gone('.cm-ts-signature'), 5000);
+  check("Escape closes another extension's list before the hint", !!both && !open.list && open.hint && !!cleared, {
+    both: !!both,
+    open,
+  });
+
+  await loadDemo(browser, url);
+  await evaluate('view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })');
+  await type('String(123456789012345678901234567890');
+  await until(() => signature(), 5000);
+  await sleep(500);
+  // Faster than any worker answers.
+  await evaluate(`(() => {
+    window.asked.length = 0;
+    for (let i = 0; i < 20; i++) view.dispatch({ selection: { anchor: view.state.selection.main.head - 1 } });
+  })()`);
+  await sleep(1000);
+  const moves = await evaluate("window.asked.filter((q) => q === 'signatureHelp').length");
+  check('a burst of cursor moves asks for the hint at most twice', moves >= 1 && moves <= 2, moves);
+
   await loadDemo(browser, `${url}/?off=signatureHelp`);
   await evaluate(
     'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',

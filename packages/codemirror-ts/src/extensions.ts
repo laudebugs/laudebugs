@@ -30,8 +30,8 @@ export interface TypescriptOptions {
   /** The signature and documentation of the selected suggestion, beside the list. On unless `false`. */
   details?: boolean;
   /**
-   * The signature of the call being typed, opened by `(` and `,` or by Mod-Shift-Space, and closed by Escape or by
-   * leaving the call. On unless `false`.
+   * The signature of the call being typed, opened by `(` and `,` or by Mod-Shift-Space, and closed by Escape, by
+   * leaving the call or when the editor loses focus. On unless `false`.
    */
   signatureHelp?: boolean;
   /** Underlines under errors. On unless `false`. */
@@ -383,15 +383,25 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
   hint,
   ViewPlugin.define((view) => {
     let wanted = false;
-    let latest = 0;
     let gone = false;
+    let asking = false;
+    let outdated = false;
+    // One question at a time: while it is out, however often the editor changes, one more follows it.
     const ask = async () => {
-      const turn = ++latest;
-      const found = await signatureAt(client, sync, view);
-      // A later question follows whatever changed the editor, and answers for it.
-      if (gone || !wanted || turn !== latest || found === undefined) return;
-      wanted = found !== null;
-      if (found || view.state.field(hint)) view.dispatch({ effects: showHint.of(found) });
+      if (asking) {
+        outdated = true;
+        return;
+      }
+      asking = true;
+      do {
+        outdated = false;
+        const found = await signatureAt(client, sync, view);
+        if (gone || !wanted) break;
+        if (outdated || found === undefined) continue;
+        wanted = found !== null;
+        if (found || view.state.field(hint)) view.dispatch({ effects: showHint.of(found) });
+      } while (outdated);
+      asking = false;
     };
     return {
       update(update: ViewUpdate) {
@@ -421,17 +431,20 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
       },
     },
   ]),
-  // After the handler for the list of suggestions, which Escape therefore closes first.
-  Prec.highest(
-    EditorView.domEventHandlers({
-      keydown(event, view) {
-        if (event.key !== 'Escape' || !view.state.field(hint)) return false;
-        view.dispatch({ effects: closeHint.of(null) });
-        event.preventDefault();
-        event.stopPropagation();
-        return true;
+  // A keymap below the one that closes a list of suggestions, ours or another extension's, so that Escape closes the
+  // list first and the hint next.
+  Prec.high(
+    keymap.of([
+      {
+        key: 'Escape',
+        stopPropagation: true,
+        run(view) {
+          if (!view.state.field(hint)) return false;
+          view.dispatch({ effects: closeHint.of(null) });
+          return true;
+        },
       },
-    }),
+    ]),
   ),
 ];
 
@@ -462,7 +475,7 @@ const theme = EditorView.baseTheme({
 });
 
 /**
- * Suggestions, error underlines and types on hover for a TypeScript editor, each of which can be switched off. The
+ * Suggestions, signature help, error underlines and types on hover for a TypeScript editor, each of which can be switched off. The
  * editor still needs a language extension for highlighting. The suggestions replace any other completion source.
  *
  * Give each editor its own client: `client.open()` makes more on the same worker. A second editor on a client that is

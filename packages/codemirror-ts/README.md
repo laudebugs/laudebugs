@@ -1,6 +1,6 @@
 # @laudebugs/codemirror-ts
 
-Suggestions, error underlines and types on hover for a TypeScript editor built on [CodeMirror 6](https://codemirror.net/), with TypeScript running in a Web Worker and no server. The service underneath also works without CodeMirror.
+Suggestions, signature help, error underlines and types on hover for a TypeScript editor built on [CodeMirror 6](https://codemirror.net/), with TypeScript running in a Web Worker and no server. The service underneath also works without CodeMirror.
 
 ## Install
 
@@ -68,10 +68,10 @@ worker.terminate(); // once no editor needs it
 - **One client per editor, one worker for the page.** A client speaks of one source, so a second editor on it gets no answers; `client.open()` makes another on the same worker.
 - Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
 - The selected suggestion shows its signature, documentation and tags beside the list, asked for only then.
-- While a call is typed, its signature shows above the line with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it; Escape or leaving the call closes it.
+- While a call is typed, its signature shows above the line (below, where there is no room) with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it. It closes on Escape, on leaving the call, on moving into the `{ }` body of a function passed to it, and when the editor loses focus, a click on the hint included.
 - Switch features off with `typescript(client, { completions: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
 - `typescript(client, { twoslash: true })` shows, after each line comment of the form `//  ^?`, the type of the name above the caret. The comment needs a line of its own.
-- The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
+- The language extension is yours: `typescript(client)` adds suggestions, signature help, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
 - Errors are checked, and queries answered, after typing pauses for 300 ms; set `errorDelayMs` to change that.

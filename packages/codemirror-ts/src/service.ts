@@ -98,7 +98,10 @@ export interface TypeService {
   queries?(): Query[];
   /** More about one of the completions at a position, or null if there is none of that name. */
   details?(position: number, entry: CompletionName): Details | null;
-  /** The call whose arguments surround a position, or null outside one. */
+  /**
+   * The call whose arguments surround a position, or null outside one, and in the `{ }` body of a function passed as
+   * an argument.
+   */
   signatureHelp?(position: number): SignatureHelp | null;
   dispose(): void;
 }
