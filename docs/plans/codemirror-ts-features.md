@@ -1,11 +1,11 @@
 # codemirror-ts: one worker for many editors, the missing features, and speed
 
-- **Status:** Draft
+- **Status:** In progress
 - **Date:** 2026-12-02
 - **Baseline:** `main` at `53ea072`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [codemirror-ts](codemirror-ts.md)
-- **Todos:** [E1](../todos/ready/E1-browser-checks.md), [E2a](../todos/ready/E2a-documents-in-the-worker.md), [E2b](../todos/ready/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/ready/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E9b](../todos/ready/E9b-fetched-types.md), [E10](../todos/ready/E10-custom-rendering.md)
+- **Todos:** [E1](../todos/ready/E1-browser-checks.md), [E2a](../todos/ready/E2a-documents-in-the-worker.md), [E2b](../todos/ready/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/ready/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/ready/E10-custom-rendering.md)
 
 ## 1. Goal
 
@@ -57,7 +57,7 @@ From its source (archived, last pushed 2025-09-18), read 2026-12-02:
 | Go to definition on Cmd or Ctrl click, with a custom handler | no | E5 |
 | Twoslash `// ^?` queries | no | E6 |
 | Several files, each editor naming its path | no | E2a, E2b; imports between them E2c |
-| A hook on file updates, used to fetch types of imported packages | no | E9a, E9b |
+| A hook on file updates, used to fetch types of imported packages | no | E9a takes files the application supplies; fetching them is not planned (the owner dropped it) |
 | A filter on which editor updates are sent; adding its own worker methods | no | not planned (opinion: no user for them yet) |
 
 Also missing from 0.1.0: parameter hints while typing a call (E8) and re-reading only the edited part of a file (E3).
@@ -82,7 +82,7 @@ Read and measured 2026-12-02.
 - **D3. A dedicated worker per page, not a `SharedWorker` across tabs** (opinion: the cost is within a page).
 - **D4. Speed and size targets.** CI asserts size, which does not vary: the demo's worker stays at most 1.1 MB gzipped. Timings are measured by hand with [E1](../todos/ready/E1-browser-checks.md)'s script on the same machine and never asserted: ready within 300 ms served locally; a later completion within 20 ms on 300 lines; a completion asked during an error check on 300 lines within 60 ms; each further document under 20 ms and 1.5 MB at 20 lines, under 60 ms and 6 MB at 300.
 - **D5. Features cost nothing until used, and each can be switched off** in `typescript(client, options)`. Details and definitions are asked for only when the reader asks. Anything that writes imports is off until switched on.
-- **D6. The package makes no network request.** Types of third-party packages come from files the application adds. Fetching them from a public CDN is a separate entry the application opts into, because it tells that CDN which packages a reader typed.
+- **D6. The package makes no network request.** Types of third-party packages come from files the application adds. Fetching them from a public CDN was planned as an opt-in entry and dropped by the owner on 2026-12-03, since it would tell that CDN which packages a reader typed.
 - **D7. Every feature is checked in a real browser**, by a committed script that CI also runs, and works from the keyboard.
 - **D8. Versions.** Each feature adds a changeset, `minor` where it adds to the interface.
 - **D9. The worker says which protocol it speaks** when it reports ready, and a client refuses another, since a cached worker can meet a newer page. Every change to the messages raises the number, and the worker rejects a question it does not know.
@@ -103,14 +103,16 @@ Read and measured 2026-12-02.
 | E2c | Documents that can import each other | E2b |
 | E7 | Suggestions that add imports | E2c, E4 |
 | E9a | Types from files the application supplies | E2b |
-| E9b | Types fetched from a CDN (needs the owner) | E9a |
 
-The order of the table is the order of work (opinion: twoslash is the most useful to a blog). The blog's own plan follows E2b. E2c, E7, E9a and E9b give the blog nothing while its examples may not import.
+The order of the table is the order of work (opinion: twoslash is the most useful to a blog). The blog's own plan follows E2b. E2c, E7 and E9a give the blog nothing while its examples may not import.
 
 ## 6. Risks and open questions
 
 - A long error check blocks completions: about 200 ms at 2,000 lines. Cancelling it needs `SharedArrayBuffer` and a cross-origin isolated page, which this plan does not require.
 - Readers on slow networks wait for the download. The largest remedy is for a page to start the worker before it is needed, when idle or when an editor nears the screen; that is the application's, so the README says it.
 - Phones, Safari and Firefox are unchecked; the committed checks drive Chrome. Real devices need the owner.
-- E9b needs the owner's agreement, and the choice of CDN.
 - TypeScript 6 will age. D1 should be looked at again within a year (opinion).
+
+## 7. Approval
+
+2026-12-03. The owner's words: "We can drop e9b. The rest of the plan is approved."
