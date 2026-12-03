@@ -2,6 +2,7 @@ import {
   describeError,
   type FromWorker,
   type Port,
+  PROTOCOL,
   type Question,
   type Results,
   type ToWorker,
@@ -34,9 +35,23 @@ interface Pending {
   reject(error: Error): void;
 }
 
+interface Request extends Pending {
+  question: Question;
+  position: number;
+}
+
+/** What a question amounts to when the document changed before the worker reached it. */
+const nothing = ({ question, position }: Request) => {
+  if (question === 'completions') return { from: position, to: position, items: [] };
+  return question === 'hover' ? null : [];
+};
+
+// The document a client speaks of until it can open others.
+const DOC = 0;
+
 export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
   const { readyTimeoutMs = 120_000 } = options;
-  const pending = new Map<number, Pending>();
+  const pending = new Map<number, Request>();
   let nextId = 0;
   let failure: Error | undefined;
   let isReady = false;
@@ -69,17 +84,25 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     // Other code may post to the same port.
     if (typeof data !== 'object' || data === null) return;
     if (data.type === 'ready') {
+      if (data.protocol !== PROTOCOL) {
+        // A worker from before the number was sent speaks the first protocol.
+        return fail(`the TypeScript worker speaks protocol ${data.protocol ?? 1}, not ${PROTOCOL}; reload the page`);
+      }
       isReady = true;
       timers.clearTimeout(timer);
       settle.resolve(undefined);
       return;
     }
-    if (data.type === 'failed') return fail(`the TypeScript worker failed: ${data.error}`);
+    if (data.type === 'failed') {
+      if (data.doc === undefined || data.doc === DOC) fail(`the TypeScript worker failed: ${data.error}`);
+      return;
+    }
+    if (data.type === 'opened') return;
     const request = pending.get(data.id);
     if (!request) return;
     pending.delete(data.id);
-    if (data.type === 'answer') request.resolve(data.result);
-    else request.reject(new Error(data.error));
+    if (data.type === 'error') request.reject(new Error(data.error));
+    else request.resolve('superseded' in data ? nothing(request) : data.result);
   };
   if ('onerror' in port) {
     // Before ready this is how a script that cannot load shows. Afterwards the worker is still running and its
@@ -93,9 +116,9 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     if (failure) return Promise.reject(failure);
     const id = ++nextId;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (result: unknown) => void, reject });
+      pending.set(id, { question, position, resolve: resolve as (result: unknown) => void, reject });
       try {
-        post({ type: 'ask', id, question, position });
+        post({ type: 'ask', doc: DOC, id, question, position });
       } catch (error) {
         pending.delete(id);
         reject(new Error(describeError(error)));
@@ -106,7 +129,7 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
   return {
     ready,
     update(source) {
-      if (!failure) post({ type: 'update', source });
+      if (!failure) post({ type: 'update', doc: DOC, source });
     },
     diagnostics: () => ask('diagnostics'),
     completions: (position) => ask('completions', position),

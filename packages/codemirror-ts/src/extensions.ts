@@ -99,7 +99,13 @@ export function completionSource(client: TypeClient, sync: Sync): CompletionSour
     if (!context.explicit && !BEFORE.test(line.text.slice(0, context.pos - line.from))) return null;
     sync(context.state);
     const found = await client.completions(context.pos).catch(() => null);
-    if (!found || context.aborted || found.items.length === 0) return null;
+    if (!found || context.aborted) return null;
+    if (found.items.length === 0) {
+      // Nothing to offer about text that has since changed, as when the worker was overtaken by typing. CodeMirror
+      // would wait for another keystroke after `null`; an empty result that the typing outdates makes it ask again.
+      const outdated = context.view !== undefined && context.view.state.doc !== context.state.doc;
+      return outdated ? { from: context.pos, options: [] } : null;
+    }
     const quoted = /['"`]/.test(context.state.sliceDoc(Math.max(0, found.from - 1), found.from));
     return {
       from: found.from,

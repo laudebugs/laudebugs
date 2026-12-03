@@ -48,6 +48,11 @@ export interface TypeServiceOptions {
   compilerOptions?: ts.CompilerOptions;
   /** Ends in `.ts` or `.tsx`. */
   fileName?: string;
+  /**
+   * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
+   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source and globals.
+   */
+  registry?: ts.DocumentRegistry;
 }
 
 /** Answers about one source file. Every result is plain data, so it can cross a `postMessage`. */
@@ -64,23 +69,42 @@ const WORD_BEFORE = /#?[\p{ID_Continue}$\u200c\u200d]*$/u;
 const FILE_NAME = /^[^/\\]+\.tsx?$/;
 // TypeScript also reads names such as a.d.css.ts as declarations.
 const DECLARATION_FILE = /\.d\.(?:.*\.)?ts$|\.d\.tsx$/i;
-const GLOBALS = '/globals.d.ts';
+const GLOBALS = 'globals.d.ts';
+
+// A registry hands one parsed file to every service that asks for the same path at the same version, without comparing
+// the text. So a service's own files go in a folder of its own, and files meant to be shared are versioned by text.
+let services = 0;
+// Held by registry, so that the texts go when the registry does.
+const textVersions = new WeakMap<ts.DocumentRegistry, Map<string, string>>();
+const versionOf = (registry: ts.DocumentRegistry, text: string) => {
+  const known = textVersions.get(registry) ?? new Map<string, string>();
+  textVersions.set(registry, known);
+  let version = known.get(text);
+  if (version === undefined) {
+    version = `t${known.size}`;
+    known.set(text, version);
+  }
+  return version;
+};
+
 // Far longer than any name; searching the whole text before the position grows quadratically on long runs.
 const LONGEST_WORD = 512;
 
 export function createTypeService(options: TypeServiceOptions): TypeService {
-  const { ts: compiler, libs, globals, fileName = 'main.ts' } = options;
+  const { ts: compiler, libs, globals, fileName = 'main.ts', registry } = options;
   if (libs.size === 0) throw new Error('createTypeService: no library files; pass the result of collectLibs');
 
-  const main = `/${fileName}`;
+  const own = registry ? `/~document${++services}` : '';
+  const main = `${own}/${fileName}`;
+  const declarations = `${own}/${GLOBALS}`;
   // TypeScript treats names that differ only in case as one file on some systems.
-  const taken = [GLOBALS.slice(1), ...libs.keys()].map((name) => name.toLowerCase());
+  const taken = [GLOBALS, ...libs.keys()].map((name) => name.toLowerCase());
   const stem = fileName.toLowerCase();
   if (!FILE_NAME.test(fileName) || DECLARATION_FILE.test(fileName) || taken.includes(stem) || stem === 'globals.ts') {
     throw new Error(`createTypeService: fileName "${fileName}" must be a bare .ts or .tsx name of its own`);
   }
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
-  if (globals !== undefined) files.set(GLOBALS, globals);
+  if (globals !== undefined) files.set(declarations, globals);
   files.set(main, '');
   let version = 0;
 
@@ -98,10 +122,13 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     noEmit: true,
   };
 
-  const service = compiler.createLanguageService({
+  const shared = new Map<string, string>(
+    registry ? [...libs].map(([name, text]) => [`/${name}`, versionOf(registry, text)]) : [],
+  );
+  const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
     getScriptFileNames: () => [...files.keys()],
-    getScriptVersion: (name) => (name === main ? String(version) : '0'),
+    getScriptVersion: (name) => (name === main ? String(version) : (shared.get(name) ?? '0')),
     getScriptSnapshot: (name) => {
       const text = files.get(name);
       return text === undefined ? undefined : compiler.ScriptSnapshot.fromString(text);
@@ -111,13 +138,20 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     getDefaultLibFileName: () => '/lib.d.ts',
     fileExists: (name) => files.has(name),
     readFile: (name) => files.get(name),
-  });
+  };
+  const service = compiler.createLanguageService(host, registry);
 
   const source = () => files.get(main) as string;
   const inside = (position: number) => Number.isInteger(position) && position >= 0 && position <= source().length;
   const severity = (category: ts.DiagnosticCategory): Diagnostic['severity'] => {
     if (category === compiler.DiagnosticCategory.Error) return 'error';
     return category === compiler.DiagnosticCategory.Warning ? 'warning' : 'info';
+  };
+
+  // TypeScript names a file in some messages; the service's own folder is no business of the reader's.
+  const message = (text: string | ts.DiagnosticMessageChain) => {
+    const flat = compiler.flattenDiagnosticMessageText(text, '\n');
+    return own ? flat.replaceAll(`${own}/`, '/') : flat;
   };
 
   return {
@@ -129,11 +163,11 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     diagnostics() {
       const of = (name: string) => [...service.getSyntacticDiagnostics(name), ...service.getSemanticDiagnostics(name)];
       // A mistake in the globals would otherwise only show as odd results in the source.
-      const inGlobals = (files.has(GLOBALS) ? of(GLOBALS) : []).map((item) => ({
+      const inGlobals = (files.has(declarations) ? of(declarations) : []).map((item) => ({
         from: 0,
         to: 0,
         severity: severity(item.category),
-        message: `globals: ${compiler.flattenDiagnosticMessageText(item.messageText, '\n')}`,
+        message: `globals: ${message(item.messageText)}`,
         code: item.code,
       }));
       const length = source().length;
@@ -144,7 +178,7 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
           from,
           to: Math.min(from + (item.length ?? 0), length),
           severity: severity(item.category),
-          message: compiler.flattenDiagnosticMessageText(item.messageText, '\n'),
+          message: message(item.messageText),
           code: item.code,
         };
       });
