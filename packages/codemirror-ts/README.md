@@ -244,16 +244,19 @@ serve(self, async () => createTypeService(await options()), {
 });
 ```
 
-A name can then be open once on the whole page. Documents of one group are told when another of them changes, and when one adds a file; documents of different groups share the parsed files but are not told. Open documents that import each other into one group.
+A name can then be open once on the whole page. All the groups are then files of one project: a document can import one in another group, is offered its exports as suggestions to import, and sees its `declare global`. Documents of one group are told when another of them changes, opens, closes or adds a file; documents of other groups are not told. Open documents that import each other into one group.
 
-**Fewer suggestions.** To choose what is offered, wrap the service. Each completion has TypeScript's sort key, `sortText`: names the source declares or imports, and members of a value, sort before `'15'`; globals and keywords are `'15'`; suggestions to import are later, and have a `source`. This keeps all but globals and keywords:
+**Fewer suggestions.** To choose what is offered, wrap the service. Each completion has TypeScript's sort key, `sortText`: names the source declares or imports, and members of a value, sort before `'15'`; globals and keywords are `'15'`; suggestions to import sort after it and have a `source`. A deprecated name's key begins with `z`. The wrapper below keeps all but globals and keywords:
 
 ```ts
 const near = <S extends TypeService>(view: S): S => ({
   ...view,
   completions(position, options) {
     const found = view.completions(position, options);
-    return { ...found, items: found.items.filter((item) => item.sortText < '15' || item.source !== undefined) };
+    return {
+      ...found,
+      items: found.items.filter((item) => item.sortText.replace(/^z/, '') < '15' || item.source !== undefined),
+    };
   },
 });
 

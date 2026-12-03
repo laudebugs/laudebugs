@@ -8,7 +8,7 @@ A types pack was built with buildanagent's `typesPack`, from a local checkout at
 
 ## All the pack's sources check clean
 
-In Node, all 235 TypeScript sources of the pack that are not declarations (226 of its packages, one script and 8 of its dependencies), opened as documents of one project:
+In Node, all 235 TypeScript sources of the pack that are not declarations (226 under its `packages/` folder, one script and 8 in its dependencies), opened as documents of one project:
 
 | Pack given with | Diagnostics |
 |---|---|
@@ -41,7 +41,7 @@ buildanagent's `type-service.ts` and `ts-worker.ts`, read from its `main` on 3 D
 - filter completions;
 - give every example the same project, while the page still opens each example as its own group.
 
-It also drops the pack's `lib`, `types`, `typeRoots` and `noEmit` options, which it need not: the package sets three of them itself, and `typeRoots` does nothing while `types` is empty.
+It also drops the pack's `lib`, `types`, `typeRoots` and `noEmit` options, which it need not: the package sets three of them itself, and with `typeRoots` left in, the 235 sources still had no diagnostics (checked in Node).
 
 The adapter differs from the original: its list of built-in names is cut short, and it does not drop completions of the kind `warning`. The package's service also answers definitions and the other questions the original leaves empty; those were not tried on this pack.
 

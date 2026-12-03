@@ -68,11 +68,11 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 
 ## 6. Risks and open questions
 
-- Compiler options that hold paths, such as `paths` or `typeRoots`, are not rewritten. With a shared registry each service keeps its files in a folder of its own, so an absolute path in an option would miss. `typeRoots` does nothing while `types` is empty.
+- Compiler options that hold paths, such as `paths` or `typeRoots`, are not rewritten. With a shared registry each service keeps its files in a folder of its own, so an absolute path in an option would miss. `typeRoots` adds no types by itself while `types` is empty, though `/// <reference types>` still looks there.
 - Checking all of the pack's sources took about 6 s and 295 MB of heap in Node (the plan review's measurement). A browser has not been timed; F3 does that.
 - Documents of one group are checked again when any of them changes, whether or not they import it.
 - An adapter is still needed in buildanagent: relative paths, the libraries passed as `libs`, the options the package forces dropped, the `globals` reference, its completion filter, and one group for a page's examples. Changing buildanagent is outside this plan.
 
 ## 7. Outcome
 
-2026-12-03. F1 to F3 are done. Every non-declaration source of the pack, opened in one project, has no diagnostics, and in headless Chrome the first example's check took about half a second ([report](../research/codemirror-ts-linked-project/README.md)). Reviews changed two things above: a file supplied only under a link counts as being at its real path (D3), and no part of a path may begin with `~` (D2). buildanagent still needs its adapter.
+2026-12-03. F1 to F3 are done. Every non-declaration source of the pack, opened in one project, has no diagnostics, and in headless Chrome the first example's check took about half a second ([report](../research/codemirror-ts-linked-project/README.md)). Reviews changed two things above: a file supplied only under a link counts as being at its real path (D3), and no part of a path may begin with `~` (D2). buildanagent still needs its adapter; as run, it need not drop the pack's options, and keeps a group per example over one shared project, unlike section 6.
