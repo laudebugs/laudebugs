@@ -522,6 +522,30 @@ async function run(browser, url) {
     check('with definition off, none is asked', unasked === false, unasked);
   }
 
+  await loadDemo(browser, `${url}/?render=custom`);
+  {
+    const spot = await evaluate(`(() => {
+      const box = view.coordsAtPos(view.state.doc.toString().indexOf('total: number') + 2);
+      return { x: box.left + 2, y: (box.top + box.bottom) / 2 };
+    })()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...spot });
+    const own = await until(() => text('.demo-hover'));
+    const ours = await evaluate("!!document.querySelector('.cm-ts-hover')");
+    check("the application's renderer draws the hover", /^Type: const total: number/.test(own ?? '') && !ours, {
+      own,
+      ours,
+    });
+
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await evaluate(
+      `view.focus(); view.dispatch({ changes: { from: view.state.doc.length, insert: '\\n' }, selection: { anchor: view.state.doc.length + 1 } })`,
+    );
+    await type('total.toFi');
+    const about = await until(() => text('.demo-details'));
+    check("and a suggestion's details", /^Signature: .*toFixed/.test(about ?? ''), about);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 
