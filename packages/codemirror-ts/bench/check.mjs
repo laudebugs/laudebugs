@@ -17,6 +17,25 @@ const SPY = `
     if (message?.type === 'ask') window.asked.push(message.question);
     return post.call(this, message, ...rest);
   };
+  // On demand, answers the next suggestion request as a worker does when the source changed first, and late enough
+  // for more to be typed meanwhile.
+  const Native = Worker;
+  window.Worker = class extends Native {
+    postMessage(message, ...rest) {
+      if (window.overtake && message?.type === 'ask' && message.question === 'completions') {
+        window.overtake = false;
+        window.overtaken = message.id;
+      }
+      return super.postMessage(message, ...rest);
+    }
+    set onmessage(handler) {
+      super.onmessage = handler && ((event) => {
+        if (event.data?.type !== 'answer' || event.data.id !== window.overtaken) return handler(event);
+        window.overtaken = undefined;
+        setTimeout(() => handler({ data: { type: 'answer', id: event.data.id, superseded: true } }), 400);
+      });
+    }
+  };
   window.escapes = 0;
   addEventListener('keydown', (event) => { if (event.key === 'Escape') window.escapes++; });
 `;
@@ -90,6 +109,21 @@ async function run(browser, url) {
   await type('const half = total /');
   await sleep(700);
   check('typing / opens no list', await gone('.cm-tooltip-autocomplete'), await text('.cm-tooltip-autocomplete'));
+
+  await evaluate(`(() => {
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: '\\n' }, selection: { anchor: end + 1 } });
+  })()`);
+  await type('total');
+  await key(...ESCAPE);
+  await sleep(500);
+  await evaluate('window.overtake = true');
+  await type('.');
+  // Only typing after the request has left can overtake it.
+  const left = await until(() => evaluate('window.overtake === false'), 5000);
+  await type('t');
+  const again = await until(async () => /toFixed/.test(await text('.cm-tooltip-autocomplete')), 5000);
+  check('a request the typing overtook is asked again', !!left && !!again, await text('.cm-tooltip-autocomplete'));
 
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }

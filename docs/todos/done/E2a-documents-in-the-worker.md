@@ -98,7 +98,7 @@ None.
 - A shared `DocumentRegistry` hands the same parsed file to every service that asks for one path at one version, without comparing the text. Two services with a `/main.ts` at version 1 saw one source between them. Each service given a registry now keeps its own files in a folder of its own, and versions the files it shares by their text.
 - A question is superseded as soon as the update arrives, and an update that changes nothing supersedes nothing.
 
-With an error check waiting, at most four questions run before it. A message that names no document, as a 0.1.0 page would send, is refused.
+With an error check waiting, at most four questions run before it. A question that names no document, as a 0.1.0 page would send, is refused.
 
 `bench/documents.mjs`, Apple M1 Pro, Node 24, median of eight further documents sharing a registry:
 
@@ -106,3 +106,5 @@ With an error check waiting, at most four questions run before it. A message tha
 |---|---|---|
 | 20 lines | 4 ms, 0.9 MB | under 20 ms and 1.5 MB |
 | 300 lines | 14 ms, 3.0 MB | under 60 ms and 6 MB |
+
+Review found that a completion overtaken by typing left the editor with no list until the next keystroke: CodeMirror waits after `null`. The extensions now give it an empty result that the typing outdates, so it asks again; a browser check covers it. The services' folders are also kept out of messages, and shared versions are held per registry.

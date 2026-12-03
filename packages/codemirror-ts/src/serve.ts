@@ -43,7 +43,8 @@ const warm = (service: TypeService) => {
  * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
- * Questions are answered one at a time, completions and hovers first, and documents take turns. Only one error check
+ * Questions are answered one at a time, completions and hovers first (at most four of them while an error check waits),
+ * and documents take turns. Only one error check
  * per document ever waits: further requests for one join it and receive the same answer, about the newest source. A
  * completion or hover still waiting when its document changes is answered as superseded.
  */

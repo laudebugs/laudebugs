@@ -46,7 +46,7 @@ const nothing = ({ question, position }: Request) => {
   return question === 'hover' ? null : [];
 };
 
-// The document a client speaks of until a worker can hold more than one for it.
+// The document a client speaks of until it can open others.
 const DOC = 0;
 
 export function connect(port: Port, options: ConnectOptions = {}): TypeClient {

@@ -280,6 +280,13 @@ describe('services that share a registry', () => {
     expect(good.hover(6)?.text).toBe('const b: string');
   });
 
+  it('keep their folders out of messages', () => {
+    const service = shared(ts.createDocumentRegistry(true), "import nothing from './main';\nexport {};");
+    const [found] = service.diagnostics();
+    expect(found?.message).toContain('"/main"');
+    expect(found?.message).not.toContain('~document');
+  });
+
   it('parse each library once between them', () => {
     const registry = ts.createDocumentRegistry(true);
     // The parsed files the registry hands out for one library.
