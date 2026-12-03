@@ -1,0 +1,88 @@
+# C2: The worker protocol and client
+
+| Field | Value |
+|---|---|
+| ID | `C2` |
+| Status | `ready` |
+| Plan | [plan](../../plans/codemirror-ts.md), D4 |
+| Depends on | C1 |
+| ADRs | None |
+| Branch | `feat/c2-codemirror-ts-worker` |
+| PR title | `feat(codemirror-ts): run the service in a worker` |
+| Size | M |
+| PR | — |
+
+## Goal
+
+The service runs behind `postMessage`, and the page talks to it through a promise-based client.
+
+## Context
+
+- [plan](../../plans/codemirror-ts.md)
+
+## Scope
+
+**In scope:** the files below.
+
+**Out of scope:** the blog.
+
+## Target files
+
+| File | Change |
+|---|---|
+| `packages/codemirror-ts/src/protocol.ts` | (new) request and response types |
+| `packages/codemirror-ts/src/serve.ts` | (new) the worker side: `serve(port, create)`, where `create(): TypeService \| Promise<TypeService>` is the application's, so it chooses `ts` and the libraries |
+| `packages/codemirror-ts/src/client.ts` | (new) `connect(port, { readyTimeoutMs })` returning an async client with `dispose` |
+| `packages/codemirror-ts/src/index.ts` | export `serve` and `connect` |
+
+## Steps
+
+- [ ] Define the messages with an id on each request.
+- [ ] Implement both sides against a minimal port interface.
+- [ ] Test them over a Node `MessageChannel`.
+
+## Edge cases (must be covered)
+
+| Input | Expected |
+|---|---|
+| Replies arriving out of order | Each promise gets its own reply |
+| The service throws | That request rejects; later requests still work |
+| `dispose` with requests pending | They reject; nothing hangs |
+| `create` throws or rejects | `serve` reports it; requests reject with that reason |
+| Nothing reports ready within `readyTimeoutMs`, as when the worker script fails to load | Requests reject with a reason |
+
+## Acceptance criteria
+
+The edge cases hold.
+
+## Tests
+
+Vitest over a `MessageChannel`.
+
+## Verification
+
+```sh
+make check
+make test
+```
+
+## Release
+
+No changeset (plan D8).
+
+## Docs to update
+
+`packages/codemirror-ts/README.md`, `docs/agents/layout.md`.
+
+## Risks and open questions
+
+None.
+
+## Definition of done
+
+- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [ ] Follows the applicable guidelines
+- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [ ] `/writing-review` run on any prose
+- [ ] `make check` and `make test` green
+- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
