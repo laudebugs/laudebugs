@@ -26,7 +26,14 @@ beforeAll(() => {
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-it('imports by name from a clean folder and answers', () => {
+it('offers the editor extensions from their own entry', () => {
+  // Resolved by the package's own name, so through its exports, with CodeMirror installed beside it.
+  const source = "import { typescript } from '@laudebugs/codemirror-ts/codemirror'; console.log(typeof typescript)";
+  const shown = execFileSync(process.execPath, ['--input-type=module', '-e', source], { cwd: root, encoding: 'utf8' });
+  expect(shown.trim()).toBe('function');
+});
+
+it('imports by name from a clean folder, without CodeMirror, and answers', () => {
   const typescript = pathToFileURL(createRequire(import.meta.url).resolve('typescript')).href;
   writeFileSync(
     join(dir, 'use.mjs'),

@@ -1,0 +1,159 @@
+import {
+  autocompletion,
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+  type CompletionSource,
+  closeCompletion,
+  completionStatus,
+} from '@codemirror/autocomplete';
+import { type Diagnostic, linter } from '@codemirror/lint';
+import { type EditorState, type Extension, Prec, type Text } from '@codemirror/state';
+import { EditorView, hoverTooltip, type Tooltip, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import type { TypeClient } from './client.js';
+
+export interface TypescriptOptions {
+  /** How long typing must pause before errors are checked, in milliseconds. 300 unless set. */
+  errorDelayMs?: number;
+}
+
+// While the typed text still looks like the same word, or the same string's contents, CodeMirror filters the list it
+// has instead of asking again.
+const IN_WORD = /^#?[\p{ID_Continue}$‌‍]*$/u;
+const IN_STRING = /^[^'"`\n]*$/;
+// Where suggestions are worth asking for without being asked: in a word, after a dot, or at the start of a string.
+const BEFORE = /(?:#?[\p{ID_Continue}$‌‍]+#?|[.#'"`/])$/u;
+
+const KINDS: Record<string, string> = {
+  method: 'method',
+  function: 'function',
+  'local function': 'function',
+  property: 'property',
+  getter: 'property',
+  setter: 'property',
+  const: 'constant',
+  let: 'variable',
+  var: 'variable',
+  'local var': 'variable',
+  parameter: 'variable',
+  class: 'class',
+  interface: 'interface',
+  type: 'type',
+  'type parameter': 'type',
+  enum: 'enum',
+  module: 'namespace',
+  keyword: 'keyword',
+};
+
+/** Keeps the worker's copy of the source up to date. Call it before asking anything about a state. */
+export function sourceSync(client: TypeClient) {
+  let sent: Text | undefined;
+  return (state: EditorState) => {
+    if (state.doc === sent) return;
+    sent = state.doc;
+    client.update(state.doc.toString());
+  };
+}
+
+type Sync = ReturnType<typeof sourceSync>;
+
+export function completionSource(client: TypeClient, sync: Sync): CompletionSource {
+  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    const line = context.state.doc.lineAt(context.pos);
+    if (!context.explicit && !BEFORE.test(line.text.slice(0, context.pos - line.from))) return null;
+    sync(context.state);
+    const found = await client.completions(context.pos).catch(() => null);
+    if (!found || context.aborted || found.items.length === 0) return null;
+    const quoted = /['"`]/.test(context.state.sliceDoc(Math.max(0, found.from - 1), found.from));
+    return {
+      from: found.from,
+      // Only inside a string does a chosen entry replace text after the cursor.
+      to: found.to === context.pos ? undefined : found.to,
+      validFor: quoted ? IN_STRING : IN_WORD,
+      options: found.items.map(({ label, kind, sortText }): Completion => ({ label, type: KINDS[kind], sortText })),
+    };
+  };
+}
+
+export function lintSource(client: TypeClient, sync: Sync) {
+  return async (view: { readonly state: EditorState }): Promise<Diagnostic[]> => {
+    sync(view.state);
+    const { doc } = view.state;
+    const found = await client.diagnostics().catch(() => []);
+    // An answer about text that has since changed would underline the wrong places; another check follows.
+    if (view.state.doc !== doc) return [];
+    return found.map(({ from, to, severity, message }) => ({
+      from: Math.min(from, doc.length),
+      to: Math.min(to, doc.length),
+      severity,
+      message,
+      source: 'TypeScript',
+    }));
+  };
+}
+
+export function hoverSource(client: TypeClient, sync: Sync) {
+  return async (view: { readonly state: EditorState }, position: number): Promise<Tooltip | null> => {
+    sync(view.state);
+    const { doc } = view.state;
+    const found = await client.hover(position).catch(() => null);
+    if (!found || view.state.doc !== doc) return null;
+    return {
+      pos: found.from,
+      end: found.to,
+      above: true,
+      create() {
+        const dom = document.createElement('div');
+        dom.className = 'cm-ts-hover';
+        const signature = dom.appendChild(document.createElement('code'));
+        signature.textContent = found.text;
+        if (found.documentation) {
+          dom.appendChild(document.createElement('p')).textContent = found.documentation;
+        }
+        return { dom };
+      },
+    };
+  };
+}
+
+/** Escape with suggestions open closes them and goes no further, so the page around the editor does not react too. */
+const escapeStays = Prec.highest(
+  EditorView.domEventHandlers({
+    keydown(event, view) {
+      if (event.key !== 'Escape' || completionStatus(view.state) === null) return false;
+      closeCompletion(view);
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    },
+  }),
+);
+
+const theme = EditorView.baseTheme({
+  '.cm-ts-hover': { padding: '4px 8px', maxWidth: '40em', whiteSpace: 'pre-wrap' },
+  '.cm-ts-hover p': { margin: '4px 0 0' },
+});
+
+/**
+ * Suggestions, error underlines and types on hover for a TypeScript editor. The editor still needs a language
+ * extension for highlighting. The suggestions replace any other completion source.
+ */
+export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
+  const sync = sourceSync(client);
+  const follow = ViewPlugin.define((view) => {
+    sync(view.state);
+    return {
+      update(update: ViewUpdate) {
+        if (update.docChanged) sync(update.state);
+      },
+    };
+  });
+  return [
+    follow,
+    escapeStays,
+    autocompletion({ override: [completionSource(client, sync)] }),
+    linter(lintSource(client, sync), { delay: options.errorDelayMs ?? 300 }),
+    hoverTooltip(hoverSource(client, sync)),
+    theme,
+  ];
+}

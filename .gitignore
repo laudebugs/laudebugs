@@ -28,3 +28,6 @@ coverage/
 .worktrees/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# The demo bundle of codemirror-ts
+packages/codemirror-ts/demo/out/
