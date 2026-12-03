@@ -75,7 +75,7 @@ Call `serve` while the worker script first runs, with no `await` before it, or e
 - The service is warmed up before the client's `ready` resolves.
 - Completions and hovers are answered before a waiting error check.
 - Only one error check waits at a time; further requests join it and get its answer, about the newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
-- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), every request rejects. So does a service that fails to start or to take an update, and a worker that raises an error before it is ready. Dispose of that client and connect to a new worker.
+- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), every request rejects. Every request also rejects if the service fails to start or to take an update, or the worker raises an error before it is ready. Dispose of that client and connect to a new worker.
 
 ## Licence
 

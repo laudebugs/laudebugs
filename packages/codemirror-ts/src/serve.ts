@@ -91,8 +91,13 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
   const start = async () => {
     const made = await create();
     if (disposed) return made.dispose();
-    warm(made);
-    made.update(source);
+    try {
+      warm(made);
+      made.update(source);
+    } catch (error) {
+      made.dispose();
+      throw error;
+    }
     service = made;
     send({ type: 'ready' });
     schedule();

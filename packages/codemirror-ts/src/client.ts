@@ -66,6 +66,8 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
   );
 
   port.onmessage = ({ data }: { data: FromWorker }) => {
+    // Other code may post to the same port.
+    if (typeof data !== 'object' || data === null) return;
     if (data.type === 'ready') {
       isReady = true;
       timers.clearTimeout(timer);

@@ -226,6 +226,27 @@ describe('failures', () => {
     expect(calls).toContain('dispose');
   });
 
+  it('releases a service that fails while it is warmed up', async () => {
+    const { service, calls } = recording({
+      diagnostics() {
+        throw new Error('warm-up failed');
+      },
+    });
+    const client = start(() => service);
+    await expect(client.ready).rejects.toThrow('warm-up failed');
+    expect(calls).toContain('dispose');
+  });
+
+  it('ignores stray messages on the page side too', async () => {
+    const channel = new MessageChannel();
+    serve(channel.port2, () => recording().service);
+    const client = connect(channel.port1);
+    open.push({ channel, client });
+    await client.ready;
+    for (const stray of [null, 'text', 7]) channel.port2.postMessage(stray);
+    await expect(client.hover(0)).resolves.toMatchObject({ from: 0 });
+  });
+
   it('rejects what is pending on dispose, and releases the service', async () => {
     const { service, calls } = recording();
     const client = start(
