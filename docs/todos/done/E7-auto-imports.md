@@ -10,7 +10,7 @@
 | Branch | `feat/e7-auto-imports` |
 | PR title | `feat(codemirror-ts): add imports from suggestions` |
 | Size | M |
-| PR | — |
+| PR | #45 |
 
 ## Goal
 
