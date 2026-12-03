@@ -493,14 +493,20 @@ export async function goToDefinition(
   } else if (found?.[0]) elsewhere?.(found[0]);
 }
 
-const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: Definition) => void): Extension => [
-  EditorView.domEventHandlers({
+const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: Definition) => void): Extension => {
+  // Where the button went down: a drag ends in a click too, and what it selected is the reader's.
+  let pressed = { x: 0, y: 0 };
+  const handlers = EditorView.domEventHandlers({
+    mousedown(event) {
+      pressed = { x: event.clientX, y: event.clientY };
+      return false;
+    },
     // The click, which follows the mouse-up, so that the editor has finished moving the cursor. Left to the editor
     // too: where there is no definition, the click has done what it usually does.
     click(event, view) {
       if (event.button !== 0 || !(event.metaKey || event.ctrlKey)) return false;
-      // A drag ends in a click too, and so does a double-click: what they selected is the reader's.
-      if (event.detail > 1 || !view.state.selection.main.empty) return false;
+      // Not a drag, and not the second click of a double-click, which has selected a word.
+      if (event.detail > 1 || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4) return false;
       const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
       const at = position === null ? null : view.coordsAtPos(position);
       // Not a click in the empty space after a line, whose nearest position is the line's last.
@@ -508,8 +514,8 @@ const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: De
       void goToDefinition(client, sync, view, position, elsewhere);
       return false;
     },
-  }),
-  keymap.of([
+  });
+  const keys = keymap.of([
     {
       key: 'F12',
       run(view) {
@@ -519,8 +525,9 @@ const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: De
         return true;
       },
     },
-  ]),
-];
+  ]);
+  return [handlers, keys];
+};
 
 /** Escape with suggestions open closes them and goes no further, so the page around the editor does not react too. */
 const escapeStays = Prec.highest(

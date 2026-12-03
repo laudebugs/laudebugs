@@ -95,4 +95,4 @@ None.
 
 Verified in headless Chrome by mouse and by F12.
 
-Review found that a drag or double-click with Cmd or Ctrl held jumped to a definition and lost what had been selected; neither does now.
+Review found that a drag with Cmd or Ctrl held jumped to a definition and lost what had been selected; it no longer does. A double-click jumps on its first click, as in other editors, and its second click does not ask again.

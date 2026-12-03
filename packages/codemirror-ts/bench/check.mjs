@@ -497,7 +497,19 @@ async function run(browser, url) {
     }
     await sleep(800);
     const doubled = await selected();
-    check('so does a Mod-double-click', doubled[1] === 'answer' && doubled[0] > 6, doubled);
+    check('a quick Mod-double-click leaves the word selected', doubled[1] === 'answer' && doubled[0] > 6, doubled);
+
+    await loadDemo(browser, `${url}/?multi`);
+    await evaluate(
+      `view.focus(); view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(NAMES)} } })`,
+    );
+    await evaluate(`(() => {
+      const from = view.state.doc.toString().indexOf('twice =');
+      view.dispatch({ selection: { anchor: from, head: from + 18 } });
+    })()`);
+    await modClick('answer * 2', 2);
+    const within = await until(async () => (await selected()).join() === '6,answer', 5000);
+    check('with several selections allowed, a Mod-click inside one still jumps', !!within, await selected());
 
     await loadDemo(browser, `${url}/?off=definition`);
     await evaluate(

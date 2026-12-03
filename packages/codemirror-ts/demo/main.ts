@@ -1,6 +1,7 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
 import { defaultKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
+import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { typescript } from '../src/codemirror.js';
 import { connect } from '../src/index.js';
@@ -42,6 +43,8 @@ const editors = Array.from({ length: count }, (_, i) => {
       keymap.of(defaultKeymap),
       typescript(client, { ...features, onDefinition: (found) => Object.assign(globalThis, { elsewhere: found }) }),
       own,
+      // ?multi lets the editor hold several selections, as basicSetup does.
+      EditorState.allowMultipleSelections.of(new URLSearchParams(location.search).has('multi')),
     ],
   });
   return { view, client };
