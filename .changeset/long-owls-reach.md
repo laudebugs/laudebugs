@@ -2,4 +2,4 @@
 '@laudebugs/codemirror-ts': minor
 ---
 
-A new `links` option of `createTypeService` and `createTypeProject` says which paths under `node_modules/` stand for others, as pnpm's links do: a linked package resolves its own dependencies from its real path. `preserveSymlinks` is now always off.
+A new `links` option of `createTypeService` and `createTypeProject` maps paths with a `node_modules` part to the paths they lead to, as pnpm's links do, so a linked package resolves its own dependencies from its real folder. The service now always turns `preserveSymlinks` off.

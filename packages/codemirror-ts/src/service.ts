@@ -116,7 +116,8 @@ export interface TypeServiceOptions {
   files?: ReadonlyMap<string, string>;
   /**
    * Paths that stand for other paths, such as the links pnpm makes: each maps a path with a `node_modules` part to the
-   * path it leads to, and covers everything under it. The README says how they are followed. Fixed once made.
+   * path it leads to, and covers everything under it. The README says how they are followed. They cannot change once the
+   * service is made.
    */
   links?: ReadonlyMap<string, string>;
   /**
@@ -204,7 +205,7 @@ const relativePath = (path: string) =>
 // Far more than links in a layout lead through one another.
 const MOST_LINKS_FOLLOWED = 40;
 
-/** Returns where the links lead from a path: the path itself where none covers it. */
+/** How links lead from a path: whether one covers it, and where they end, the path itself where none does. */
 const follower = (links: ReadonlyMap<string, string>, caller: string) => {
   const refused = (from: string, why: string) => new Error(`${caller}: cannot take the link "${from}": ${why}`);
   /** The longest linked path that is the path or a folder above it. */
@@ -215,15 +216,17 @@ const follower = (links: ReadonlyMap<string, string>, caller: string) => {
     }
     return undefined;
   };
-  const follow = (path: string, never?: string) => {
+  /** `of` is the link whose target the path is, when a link is being checked. */
+  const follow = (path: string, of?: string) => {
     let at = path;
-    for (let followed = 0; followed <= MOST_LINKS_FOLLOWED; followed++) {
+    for (let followed = of === undefined ? 0 : 1; ; followed++) {
       const from = over(at);
       if (from === undefined) return at;
-      if (from === never) throw refused(from, 'it leads back to itself');
+      if (from === of) throw refused(from, 'it leads back to itself');
+      if (followed === MOST_LINKS_FOLLOWED) break;
       at = `${links.get(from)}${at.slice(from.length)}`;
     }
-    if (never !== undefined) throw refused(never, 'it leads back to itself, or through too many others');
+    if (of !== undefined) throw refused(of, 'it leads back to itself, or through too many others');
     return path;
   };
   for (const [from, to] of links) {
@@ -231,8 +234,8 @@ const follower = (links: ReadonlyMap<string, string>, caller: string) => {
     // Only under `node_modules` does TypeScript ask for the real path; elsewhere a file would be loaded twice.
     if (!from.split('/').includes('node_modules')) throw refused(from, 'it has no node_modules part');
   }
-  for (const [from, to] of links) follow(to, from);
-  return (path: string) => follow(path);
+  const ends = [...links].map(([from, to]) => [from, follow(to, from)] as const);
+  return { covers: (path: string) => over(path) !== undefined, follow: (path: string) => follow(path), ends, refused };
 };
 
 /** The package a module specifier names, or undefined for a path or a package's own `#` name. */
@@ -295,10 +298,13 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const declarations = `${own}/${GLOBALS}`;
   // TypeScript treats names that differ only in case as one file on some systems.
   const reserved = new Set([GLOBALS, ...libs.keys()].map((name) => name.toLowerCase()));
+  const links = new Map(options.links);
+  const linked = follower(links, caller);
+  for (const [from, end] of linked.ends) {
+    if (reserved.has(end.toLowerCase())) throw linked.refused(from, 'it leads to where a library or the globals are');
+  }
   /** The project's own files, by their name in lower case. */
   const opened = new Map<string, string>();
-  const links = new Map(options.links);
-  const follow = follower(links, caller);
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
   if (globals !== undefined) files.set(declarations, globals);
   /** The version of each source file. Never reused: a name freed and taken again must not pass for the old text. */
@@ -336,6 +342,18 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const views = new Set<string>();
   /** Whether files have been added since the language service was made. */
   let added = false;
+  /** Where links lead from one of this service's paths. */
+  const target = (name: string) =>
+    links.size > 0 && name.startsWith(`${own}/`) ? `${own}/${linked.follow(name.slice(own.length + 1))}` : name;
+  /** By a real path, a file supplied only under a link to it: it counts as being there. */
+  const standIns = new Map<string, string>();
+  /** The path whose text answers for a path: its own where a file is there, even under a link. */
+  const held = (name: string) => {
+    if (files.has(name)) return name;
+    const real = target(name);
+    if (files.has(real)) return real;
+    return standIns.get(real) ?? name;
+  };
   const add = (path: string, text: string) => {
     const refused = (why: string) => new Error(`${caller}: cannot take a file at "${path}": ${why}`);
     if (!relativePath(path)) throw refused('it is not a relative path');
@@ -345,6 +363,8 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     const full = `${own}/${path}`;
     if (supplied.get(full) === text) return false;
     supplied.set(full, text);
+    const real = target(full);
+    if (real !== full && !standIns.has(real)) standIns.set(real, full);
     // The project's file there stands in for it until disposed of.
     if (open !== undefined) return false;
     write(full, text);
@@ -356,11 +376,6 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const shared = new Map<string, string>(
     registry ? [...libs].map(([name, text]) => [`/${name}`, versionOf(registry, text)]) : [],
   );
-  /** Where links lead from one of this service's paths. */
-  const target = (name: string) =>
-    links.size > 0 && name.startsWith(`${own}/`) ? `${own}/${follow(name.slice(own.length + 1))}` : name;
-  /** The path whose file answers for a path: itself where a file is there, even under a link. */
-  const held = (name: string) => (files.has(name) ? name : target(name));
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
     getScriptFileNames: () => [...files.keys()].filter((name) => !supplied.has(name) || views.has(name)),
@@ -374,11 +389,8 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     getDefaultLibFileName: () => '/lib.d.ts',
     fileExists: (name) => files.has(held(name)),
     readFile: (name) => files.get(held(name)),
-    // Where the links lead, folders too; but a file supplied only under a link is its own real path.
-    realpath: (name) => {
-      const real = target(name);
-      return !files.has(real) && files.has(name) ? name : real;
-    },
+    // One name for each file, folders too: TypeScript resolves what a file imports from where its real path is.
+    realpath: target,
   };
   // A registry of its own where none is given, so that a service made anew parses nothing twice.
   const documents = registry ?? compiler.createDocumentRegistry(true);
@@ -418,7 +430,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     /** Whether this file, or its whole project, has been disposed of. */
     const gone = () => disposed || ended;
     views.add(main);
-    write(main, supplied.get(main) ?? '');
+    write(main, supplied.get(held(main)) ?? '');
     const source = () => files.get(main) ?? '';
     // A disposed file answers nothing: its name may belong to another by now.
     const inside = (position: number) =>
@@ -630,7 +642,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       if (reserved.has(lower) || lower === 'globals.ts' || opened.has(lower)) {
         throw new Error(`${caller}: fileName "${name}" is taken`);
       }
-      if (follow(name) !== name) throw new Error(`${caller}: fileName "${name}" is under a link`);
+      if (linked.covers(name)) throw new Error(`${caller}: fileName "${name}" is under a link`);
       const full = `${own}/${name}`;
       const twin = [...supplied.keys()].find((path) => path !== full && path.toLowerCase() === full.toLowerCase());
       if (twin !== undefined) {

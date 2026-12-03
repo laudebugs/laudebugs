@@ -113,6 +113,89 @@ describe.each([
     expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
   });
 
+  // TypeScript asks for the real path of a package's file, not of what that file imports by a relative path.
+  it('loads a package supplied only under a link once, however it is reached', () => {
+    const typed = service(
+      [
+        ['node_modules/shop/index.d.ts', "export { Thing } from './thing';"],
+        ['packages/shop/thing.d.ts', 'export declare class Thing { private secret; }'],
+      ],
+      [['node_modules/shop', 'packages/shop']],
+      "import { Thing } from 'shop';\nimport type { Thing as Same } from 'shop/thing';\nconst a: Thing = null! as Same;",
+    );
+    expect(typed.diagnostics()).toEqual([]);
+    typed.addFile('packages/shop/thing.d.ts', 'export declare class Other {}');
+    expect(typed.diagnostics()).not.toEqual([]);
+  });
+
+  it("reads a real folder's package.json", () => {
+    const typed = service(
+      [
+        ['store/package.json', '{ "types": "lib/main.d.ts" }'],
+        ['store/lib/main.d.ts', 'export declare const price: number;'],
+      ],
+      [['node_modules/shop', 'store']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('loads modules from the real path where both paths hold a file', () => {
+    const typed = service(
+      [
+        ['node_modules/shop/index.d.ts', 'export declare const price: string;'],
+        ['packages/shop/index.d.ts', 'export declare const price: number;'],
+      ],
+      [['node_modules/shop', 'packages/shop']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('starts a document at a real path with the text supplied only under the link', () => {
+    const project = createTypeProject(
+      options(
+        [['node_modules/shop/index.ts', 'export const price: number = 1;']],
+        [['node_modules/shop', 'packages/shop']],
+      ),
+    );
+    const main = project.file('main.ts');
+    main.update(SOURCE);
+    const shop = project.file('packages/shop/index.ts');
+    expect(shop.hover(14)?.text).toContain('price: number');
+    shop.update("export const price: string = '';");
+    expect(main.diagnostics()).toEqual([]);
+    shop.dispose();
+    expect(codes(main.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  const chain = (length: number): [string, string][] =>
+    Array.from({ length }, (_, i) => [
+      i === 0 ? 'node_modules/shop' : `s${i}/node_modules/shop`,
+      i === length - 1 ? 'store' : `s${i + 1}/node_modules/shop`,
+    ]);
+
+  it('follows 40 links, and refuses a chain of 41', () => {
+    const files: [string, string][] = [['store/index.d.ts', 'export declare const price: number;']];
+    expect(codes(service(files, chain(40)).diagnostics())).toEqual([MISMATCH]);
+    expect(() => service(files, chain(41))).toThrow('too many');
+  });
+
+  it('refuses a document under links however far they lead', () => {
+    const project = createTypeProject(
+      options(
+        [],
+        [
+          ['x/node_modules/k1', 'y/node_modules'],
+          ['y/node_modules/k2', 'x/node_modules'],
+        ],
+      ),
+    );
+    expect(() => project.file(`x/node_modules/${'k1/k2/'.repeat(30)}a.ts`)).toThrow('under a link');
+  });
+
+  it.each(['globals.d.ts', 'lib.es5.d.ts'])('refuses a link to %s', (to) => {
+    expect(() => createTypeService(options([], [['node_modules/shop.d.ts', to]]))).toThrow('a library or the globals');
+  });
+
   it('keeps links under preserveSymlinks', () => {
     const typed = createTypeService({ ...options(), compilerOptions: { preserveSymlinks: true } });
     typed.update(SOURCE);
