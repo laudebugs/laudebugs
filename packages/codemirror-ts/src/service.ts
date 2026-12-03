@@ -254,22 +254,25 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     return own ? flat.replaceAll(`${own}/`, '/') : flat;
   };
 
+  let ended = false;
   const viewOf = (name: string): FullTypeService => {
     const main = `${own}/${name}`;
-    let gone = false;
+    let disposed = false;
+    /** Whether this file, or its whole project, has been disposed of. */
+    const gone = () => disposed || ended;
     write(main, '');
     const source = () => files.get(main) ?? '';
     // A disposed file answers nothing: its name may belong to another by now.
     const inside = (position: number) =>
-      !gone && Number.isInteger(position) && position >= 0 && position <= source().length;
+      !gone() && Number.isInteger(position) && position >= 0 && position <= source().length;
 
     return {
       update(text) {
-        if (!gone) write(main, text);
+        if (!gone()) write(main, text);
       },
 
       diagnostics() {
-        if (gone) return [];
+        if (gone()) return [];
         const of = (name: string) => [
           ...service.getSyntacticDiagnostics(name),
           ...service.getSemanticDiagnostics(name),
@@ -341,7 +344,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       },
 
       queries() {
-        if (gone) return [];
+        if (gone()) return [];
         const text = source();
         const lineEnd = (from: number) => {
           const newline = text.indexOf('\n', from);
@@ -426,8 +429,8 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       },
 
       dispose() {
-        if (gone) return;
-        gone = true;
+        if (disposed) return;
+        disposed = true;
         files.delete(main);
         versions.delete(main);
         taken.delete(name.toLowerCase());
@@ -435,7 +438,6 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     };
   };
 
-  let ended = false;
   return {
     file(name) {
       if (ended) throw new Error(`${caller}: the project was disposed`);

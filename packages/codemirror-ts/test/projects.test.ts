@@ -109,6 +109,21 @@ describe('a disposed file', () => {
     files.file('main.ts').update('const a: string = 1;\n//    ^?');
     empty();
   });
+
+  it('answers nothing once its project, or its only service, is disposed', () => {
+    const files = createTypeProject({ ts, libs });
+    const only = createTypeService({ ts, libs });
+    for (const service of [files.file('main.ts'), only]) {
+      service.update('const a: string = 1;\n//    ^?');
+      if (service === only) only.dispose();
+      else files.dispose();
+      service.update('const b = 2;');
+      expect(service.diagnostics()).toEqual([]);
+      expect(service.queries()).toEqual([]);
+      expect(service.hover(6)).toBeNull();
+      expect(service.definition(6)).toEqual([]);
+    }
+  });
 });
 
 describe('the names of files', () => {
