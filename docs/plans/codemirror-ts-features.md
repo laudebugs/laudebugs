@@ -85,7 +85,7 @@ Read and measured 2026-12-02.
 - **D6. The package makes no network request.** Types of third-party packages come from files the application adds. Fetching them from a public CDN is a separate entry the application opts into, because it tells that CDN which packages a reader typed.
 - **D7. Every feature is checked in a real browser**, by a committed script that CI also runs, and works from the keyboard.
 - **D8. Versions.** Each feature adds a changeset, `minor` where it adds to the interface.
-- **D9. The worker says which protocol it speaks** when it reports ready, and a client refuses another, since a cached worker can meet a newer page.
+- **D9. The worker says which protocol it speaks** when it reports ready, and a client refuses another, since a cached worker can meet a newer page. Every change to the messages raises the number, and the worker rejects a question it does not know.
 
 ## 5. Order of work
 

@@ -30,7 +30,7 @@ Code that imports a package is typed from declaration files the application give
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/src/service.ts` | `createTypeService({ files })` and `addFile(path, text)` for paths under `node_modules/`; `imports(): string[]` |
+| `packages/codemirror-ts/src/service.ts` | `createTypeService({ files })` and `addFile(path, text)` for paths under `node_modules/`; `imports(): string[]`; sets `moduleResolution: Bundler`, without which TypeScript 5 with ES modules does not read a package's `package.json` |
 | `packages/codemirror-ts/src/protocol.ts` | `addFile` and `imports` |
 | `packages/codemirror-ts/src/serve.ts` | passes them on |
 | `packages/codemirror-ts/src/client.ts` | `addFile()`, `imports()` |
@@ -40,6 +40,7 @@ Code that imports a package is typed from declaration files the application give
 
 - [ ] Add files; TypeScript's default resolution finds them.
 - [ ] Report the packages a document imports, so the application can decide what to add.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -48,6 +49,7 @@ Code that imports a package is typed from declaration files the application give
 | No types supplied | One clear error |
 | A path outside `node_modules/` | Refused |
 | Files added after the error | The error goes |
+| A package typed through the `types` field of its `package.json` | Resolves |
 
 ## Acceptance criteria
 

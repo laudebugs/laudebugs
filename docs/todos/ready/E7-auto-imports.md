@@ -30,8 +30,8 @@ A suggestion for something another document of the group exports inserts it with
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/src/service.ts` | `includeCompletionsForModuleExports`, and the extra edits of an entry |
-| `packages/codemirror-ts/src/protocol.ts` | the edits in `details` |
+| `packages/codemirror-ts/src/service.ts` | `completions(position, { autoImport })` turns on `includeCompletionsForModuleExports`; `details` also returns `edits: { from, to, insert }[]` for an entry with a `source` |
+| `packages/codemirror-ts/src/protocol.ts` | `ask` for completions gains `autoImport`; `Results.details` gains `edits` |
 | `packages/codemirror-ts/src/serve.ts` | answers them |
 | `packages/codemirror-ts/src/client.ts` | passes them on |
 | `packages/codemirror-ts/src/extensions.ts` | an `autoImport` option, off by default; applies entry and edits in one transaction |
@@ -42,6 +42,8 @@ A suggestion for something another document of the group exports inserts it with
 - [ ] Offer exports only with the option on.
 - [ ] Ask for the edits when an entry is accepted.
 - [ ] Apply together, so one undo removes both.
+- [ ] Identify an entry by `label`, `source` and `data` (from E4), not by its label alone.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 

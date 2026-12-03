@@ -42,6 +42,7 @@ A line comment `// ^?` shows the type of the name above the caret, under the lin
 - [ ] Find the comments in the worker, so no new peer dependency is needed.
 - [ ] Ask once after the pause, for all queries together.
 - [ ] Shorten long types.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 

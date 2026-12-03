@@ -35,6 +35,7 @@ Several editors on a page use one worker, each seeing only its own answers.
 | `packages/codemirror-ts/demo/main.ts` | several editors on one worker |
 | `packages/codemirror-ts/demo/worker.ts` | one registry and one copy of the libraries for all documents |
 | `packages/codemirror-ts/bench/check.mjs` | two editors with different code |
+| `packages/codemirror-ts/bench/browser.mjs` | prints memory and timings with documents on one worker |
 
 ## Steps
 
@@ -53,7 +54,7 @@ Several editors on a page use one worker, each seeing only its own answers.
 
 ## Acceptance criteria
 
-The browser checks pass with two editors on one worker; memory with four editors is recorded against one.
+The browser checks pass with two editors on one worker; `bench:browser` records memory with four editors against one, and D4's timings.
 
 ## Tests
 

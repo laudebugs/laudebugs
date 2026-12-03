@@ -30,17 +30,19 @@ Documents opened into a named group share a language service and can import one 
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/src/service.ts` | several named files in one service |
-| `packages/codemirror-ts/src/protocol.ts` | `open` takes a group and a file name |
-| `packages/codemirror-ts/src/serve.ts` | one service per group |
-| `packages/codemirror-ts/src/client.ts` | `open({ group, name })` |
+| `packages/codemirror-ts/src/service.ts` | `createTypeProject(options): { file(name: string): TypeService; dispose(): void }`: one language service, each `file` a view of one source in it |
+| `packages/codemirror-ts/src/protocol.ts` | `open` takes an optional `group` and `name`; from the worker, `stale {doc}` when a document it imports changed. Document 0 has no group |
+| `packages/codemirror-ts/src/serve.ts` | option `createProject(group)`; one project per group, and a `stale` message to the others after an update |
+| `packages/codemirror-ts/src/client.ts` | `open({ group, name })` and `onStale(listener)` |
 | `packages/codemirror-ts/demo/main.ts` | one editor importing another |
 | `packages/codemirror-ts/bench/check.mjs` | the import |
+| `packages/codemirror-ts/src/extensions.ts` | checks the editor again (`forceLinting`) when its document is stale, since the linter otherwise runs only on its own edits |
 
 ## Steps
 
 - [ ] Documents of a group resolve `./name`.
 - [ ] A change to one marks the others' errors out of date, and they are checked again when asked.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -49,6 +51,7 @@ Documents opened into a named group share a language service and can import one 
 | `import { x } from './other'` | Resolves |
 | A name used twice in a group | Refused |
 | `declare global` in one | Seen only within its group |
+| The imported editor changes while the importer is idle | The importer's errors update |
 
 ## Acceptance criteria
 

@@ -30,8 +30,8 @@ The selected suggestion shows its signature, documentation and tags, asked for o
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/src/service.ts` | `details(position, label): { signature, documentation, tags } | null` |
-| `packages/codemirror-ts/src/protocol.ts` | the `details` question |
+| `packages/codemirror-ts/src/service.ts` | `details(position, entry): { signature, documentation, tags } | null`, where `entry` is `{ label, source?, data? }`; `Completion` gains the optional `source` and `data` TypeScript gives, passed back untouched |
+| `packages/codemirror-ts/src/protocol.ts` | the `details` question: `ask` gains an optional `entry`, and `Results.details` is what `details` returns |
 | `packages/codemirror-ts/src/serve.ts` | answers it |
 | `packages/codemirror-ts/src/client.ts` | `details()` |
 | `packages/codemirror-ts/src/extensions.ts` | CodeMirror's `info` for a completion, behind a `details` option; icons for every kind |
@@ -42,6 +42,7 @@ The selected suggestion shows its signature, documentation and tags, asked for o
 - [ ] Never ask for every entry: about 300 entries took 100 to 200 ms, one takes under 1 ms.
 - [ ] Render as text, never as HTML.
 - [ ] Drop details that arrive after the selection moved.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 

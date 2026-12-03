@@ -31,13 +31,15 @@ One worker can serve several documents, each with its own language service, with
 | File | Change |
 |---|---|
 | `packages/codemirror-ts/src/service.ts` | `createTypeService` takes an optional `registry: ts.DocumentRegistry` |
-| `packages/codemirror-ts/src/protocol.ts` | messages `open {doc}` and `close {doc}`; `update` and `ask` name a `doc`; `ready` carries `protocol: 2` |
+| `packages/codemirror-ts/src/protocol.ts` | to the worker: `open {doc}`, `close {doc}`, and a `doc` on `update` and `ask`. From it: `ready {protocol: 2}`, `opened {doc}`, `failed {doc?, error}` (with no `doc`, the whole worker failed) and `answer {id, superseded: true}` |
 | `packages/codemirror-ts/src/serve.ts` | calls `create()` once per document; schedules across documents |
-| `packages/codemirror-ts/src/client.ts` | sends document 0, and refuses a worker of another protocol |
+| `packages/codemirror-ts/src/client.ts` | sends document 0, refuses a worker of another protocol, and resolves a superseded completion as an empty list at the asked position and a superseded hover as `null` |
+| `packages/codemirror-ts/bench/documents.mjs` | (new) in Node, prints time and memory for further documents at 20 and 300 lines |
 
 ## Steps
 
 - [ ] Pass the registry to `createLanguageService`.
+- [ ] Reject a question the worker does not know; today it is answered as a completion.
 - [ ] In the worker keep, per document, its service, source and at most one waiting error check; answer completions and hovers first, and take documents in turn.
 - [ ] Drop a waiting completion or hover whose document has been updated since it was asked, answering it as superseded.
 - [ ] Warm up the first document only.
@@ -54,11 +56,11 @@ One worker can serve several documents, each with its own language service, with
 
 ## Acceptance criteria
 
-The existing tests and browser checks pass unchanged; D4's further-document figures are measured and recorded.
+The existing tests and browser checks pass unchanged; `bench/documents.mjs` figures are recorded against D4's further-document targets.
 
 ## Tests
 
-Vitest for the worker side and the sources; browser checks added to `bench/check.mjs`.
+Vitest over a `MessageChannel`; the browser checks for several documents come with E2b.
 
 ## Verification
 
@@ -70,7 +72,7 @@ pnpm --filter @laudebugs/codemirror-ts check:browser
 
 ## Release
 
-No changeset: nothing new is reachable until E2b.
+A `minor` changeset: `createTypeService` gains `registry`.
 
 ## Docs to update
 

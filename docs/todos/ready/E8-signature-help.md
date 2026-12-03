@@ -42,6 +42,7 @@ While typing a call, the signature shows with the current parameter marked.
 - [ ] Add the request.
 - [ ] Show the active overload and parameter.
 - [ ] Keep it clear of the suggestion list.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 

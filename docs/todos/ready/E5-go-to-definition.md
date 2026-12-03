@@ -42,6 +42,7 @@ Cmd or Ctrl click, or F12, goes to where a name is defined.
 - [ ] Select a definition in the same document.
 - [ ] Hand library and globals locations to `onDefinition`; never open them.
 - [ ] Do nothing when there is no definition.
+- [ ] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 

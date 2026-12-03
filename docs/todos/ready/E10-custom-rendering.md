@@ -32,6 +32,8 @@ An application can draw the hover and a suggestion's details its own way.
 |---|---|
 | `packages/codemirror-ts/src/extensions.ts` | `renderHover(hover): HTMLElement` and `renderDetails(details): HTMLElement` options |
 | `packages/codemirror-ts/README.md` | an example |
+| `packages/codemirror-ts/bench/check.mjs` | a custom hover drawn in the demo with `?render=custom` |
+| `packages/codemirror-ts/demo/main.ts` | the `?render=custom` example |
 
 ## Steps
 
@@ -49,13 +51,14 @@ Both used in a test.
 
 ## Tests
 
-Vitest.
+Vitest, and the browser check.
 
 ## Verification
 
 ```sh
 make check
 make test
+pnpm --filter @laudebugs/codemirror-ts check:browser
 ```
 
 ## Release
