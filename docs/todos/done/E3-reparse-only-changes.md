@@ -8,7 +8,7 @@
 | Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e3-reparse-only-changes` |
-| PR title | `feat(codemirror-ts): reparse only what changed` |
+| PR title | `perf(codemirror-ts): measure 2,000 lines; reparsing only changes is not kept` |
 | Size | S (under 200 changed lines) |
 | PR | #38 |
 
@@ -84,14 +84,27 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built, measured and not kept: the service goes on giving TypeScript the whole text. Only the benchmark changes; it now measures 300 and 2,000 lines, and a check after a character typed half way down.
+2026-12-03. Built, measured and not kept: the service goes on giving TypeScript the whole text. Only the benchmark changes; it now measures 300 and 2,000 lines and a check after typing, and types one character at a time.
 
-The version tried gave TypeScript a snapshot whose `getChangeRange` compared the common start and end with the text last parsed. 150 random sequences of edits, alone and with a shared registry, reported the same diagnostics as a new service, so it was correct. It was slower. Medians in headless Chrome on the same machine, two runs each:
+The version tried gave TypeScript a snapshot whose `getChangeRange` compared the common start and end with the text last parsed. 150 random sequences of edits, alone and with a shared registry, reported the same diagnostics as a new service.
 
-| 2,000 lines, one editor | Whole text | Change range |
+Whether it helps depends on the shape of the source (opinion: not enough to carry the code and its risk). In headless Chrome, whose benchmark source is short top-level statements, two runs each, one editor:
+
+| 2,000 lines | Whole text | Change range |
 |---|---|---|
-| A later completion | 9-10 ms | 23-25 ms |
-| A check after typing | 42-43 ms | 57-63 ms |
-| A completion asked during an error check | 42-44 ms | 39-43 ms |
+| A later completion | 11-12 ms | 7 ms |
+| A check after typing | 48-54 ms | 41-53 ms |
+| A completion asked during an error check | 50-53 ms | 47-48 ms |
 
-At 300 lines the two differed by 2 ms or less. TypeScript 6.0.3's parser alone, in Node, took longer to update a file than to parse it afresh: 55 ms against 4 ms for 2,000 lines of short statements, and 9 ms against 2 ms for 1,300 lines of functions, as a module or not. The trial quoted under Acceptance criteria, which found a gain, was not reproduced; its method is not recorded.
+In Node, medians of 60 keystrokes, with a second shape made of functions with loops:
+
+| Source | Completion, whole text | Completion, change range | Check, whole text | Check, change range |
+|---|---|---|---|---|
+| Short statements, 300 lines | 3.1 ms | 2.5 ms | 12 ms | 13 ms |
+| Short statements, 2,000 lines | 15 ms | 9 ms | 70 ms | 61 ms |
+| Functions, about 200 lines | 1.5 ms | 1.6 ms | 2.7 ms | 2.9 ms |
+| Functions, about 1,300 lines | 3.8 ms | 6.3 ms | 10 ms | 14 ms |
+
+TypeScript 6.0.3's parser alone shows the same split: for one typed character it updates 2,000 lines of short statements in about 2 ms against 6 ms for a fresh parse, and 1,300 lines of functions in about 4 ms against 1 ms.
+
+A first round of measurements found the change range slower everywhere. It was wrong: each edit in the benchmark undid the one before somewhere else, so every change spanned half the file. Review caught it.

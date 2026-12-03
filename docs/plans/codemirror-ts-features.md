@@ -60,7 +60,7 @@ From its source (archived, last pushed 2025-09-18), read 2026-12-02:
 | A hook on file updates, used to fetch types of imported packages | no | E9a takes files the application supplies; fetching them is not planned (the owner dropped it) |
 | A filter on which editor updates are sent; adding its own worker methods | no | not planned (opinion: no user for them yet) |
 
-Also missing from 0.1.0: parameter hints while typing a call (E8) and re-reading only the edited part of a file (E3, tried and not kept: it was slower).
+Also missing from 0.1.0: parameter hints while typing a call (E8) and re-reading only the edited part of a file (E3, tried and not kept: it helps some sources and slows others).
 
 ## 3. Does WebAssembly make it faster?
 

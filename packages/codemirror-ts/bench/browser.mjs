@@ -14,20 +14,22 @@ const questions = (lines) => `(async () => {
   const time = async (run) => { const start = performance.now(); await run(); return performance.now() - start; };
   client.update(source);
   const first = await time(() => client.completions(source.length));
+  // Typing, a character at a time and never undone, so that each update differs from the last by what was typed.
+  let text = source;
+  const half = source.indexOf('\\n', source.length >> 1) + 1;
+  const type = (at) => { text = text.slice(0, at) + (at === half ? ';' : 'a') + text.slice(at); client.update(text); };
   const later = [];
   const during = [];
   const checks = [];
-  for (let i = 1; i <= 9; i++) {
-    client.update(source + 'x'.repeat(i % 3));
-    later.push(await time(() => client.completions(source.length + (i % 3))));
-    client.update(source + ' '.repeat(i));
+  for (let i = 0; i < 9; i++) {
+    type(text.length);
+    later.push(await time(() => client.completions(text.length)));
+    type(text.length);
     const check = client.diagnostics();
     await new Promise((resolve) => setTimeout(resolve, 1));
-    during.push(await time(() => client.completions(source.length)));
+    during.push(await time(() => client.completions(text.length)));
     await check;
-    // One character typed half way down, then a check of the whole source.
-    const half = source.indexOf('\\n', source.length >> 1) + 1;
-    client.update(source.slice(0, half) + ';'.repeat(i) + source.slice(half));
+    type(half);
     checks.push(await time(() => client.diagnostics()));
   }
   const middle = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
