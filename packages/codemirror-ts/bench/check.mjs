@@ -172,7 +172,7 @@ async function run(browser, url) {
   const sent = await evaluate('window.asked');
   check('features switched off ask the worker nothing', sent.length === 0, sent);
 
-  const QUESTIONS = { completions: 'completions', errors: 'diagnostics', hover: 'hover' };
+  const QUESTIONS = { completions: ['completions', 'details'], errors: ['diagnostics'], hover: ['hover'] };
   for (const [feature, question] of Object.entries(QUESTIONS)) {
     await loadDemo(browser, `${url}/?off=${feature}`);
     await evaluate(
@@ -181,7 +181,9 @@ async function run(browser, url) {
     await type('total.');
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...over });
-    const others = Object.values(QUESTIONS).filter((other) => other !== question);
+    const others = Object.values(QUESTIONS)
+      .filter((other) => other !== question)
+      .flat();
     await until(async () => {
       const asked = await evaluate('window.asked');
       return others.every((other) => asked.includes(other));
@@ -232,6 +234,75 @@ async function run(browser, url) {
   await sleep(1000);
   const unasked = await evaluate(`[window.asked.includes('queries'), ${answers}.length]`);
   check('queries are off unless switched on', unasked[0] === false && unasked[1] === 0, unasked);
+
+  await loadDemo(browser, url);
+  const DOCUMENTED = [
+    '/**',
+    ' * Doubles a number. <img src=x onerror=window.pwned=1>',
+    ' * @param n what to double',
+    ' */',
+    'function doubled(n: number) { return n * 2; }',
+    '',
+  ].join('\n');
+  await evaluate(`(() => {
+    view.focus();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(DOCUMENTED)} }, selection: { anchor: ${DOCUMENTED.length} } });
+    window.asked.length = 0;
+  })()`);
+  await type('doubl');
+  const info = await until(
+    async () => /what to double/.test(await text('.cm-completionInfo')) && text('.cm-completionInfo'),
+    5000,
+  );
+  check(
+    'the selected suggestion shows its signature, documentation and tags',
+    /function doubled\(n: number\): number/.test(info ?? '') &&
+      /Doubles a number/.test(info ?? '') &&
+      /@param n what to double/.test(info ?? ''),
+    info,
+  );
+  const injected = await evaluate("[window.pwned ?? null, !!document.querySelector('.cm-completionInfo img')]");
+  check(
+    'documentation is shown as text, never as HTML',
+    /<img/.test(info ?? '') && injected[0] === null && !injected[1],
+    injected,
+  );
+
+  await key(...ESCAPE);
+  await evaluate(`(() => {
+    view.dispatch({ changes: { from: view.state.doc.length, insert: '\\nMath' }, selection: { anchor: view.state.doc.length + 5 } });
+    window.asked.length = 0;
+  })()`);
+  await type('.');
+  await until(async () => /Math\./.test(await text('.cm-completionInfo')), 5000);
+  // CodeMirror leaves the arrows to the editor for a moment after a list opens.
+  await sleep(300);
+  for (let i = 0; i < 6; i++) await key('ArrowDown', 40);
+  const matches = `(() => {
+    const label = document.querySelector('.cm-tooltip-autocomplete [aria-selected] .cm-completionLabel')?.textContent;
+    const shown = document.querySelector('.cm-completionInfo code')?.textContent ?? '';
+    return { label, shown, same: !!label && shown.includes('Math.' + label) };
+  })()`;
+  const same = await until(async () => (await evaluate(matches)).same, 5000);
+  await sleep(500);
+  const settled = await evaluate(matches);
+  check('moving down the list leaves the details of the selected entry', !!same && settled.same, settled);
+  const listed = await evaluate("document.querySelectorAll('.cm-tooltip-autocomplete li').length");
+  const detailed = await evaluate("window.asked.filter((q) => q === 'details').length");
+  check('details are asked only for entries that were selected', detailed > 0 && detailed <= 7 && listed > 20, {
+    detailed,
+    listed,
+  });
+
+  await loadDemo(browser, `${url}/?off=details`);
+  await evaluate(
+    'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
+  );
+  await type('total.');
+  const popup = await until(() => text('.cm-tooltip-autocomplete'), 5000);
+  await sleep(1000);
+  const silent = await evaluate("[window.asked.includes('details'), !!document.querySelector('.cm-completionInfo')]");
+  check('with details off, none are asked or shown', !!popup && !silent[0] && !silent[1], { popup: !!popup, silent });
 
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }

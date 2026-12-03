@@ -21,7 +21,7 @@ interface Document {
   service?: TypeService;
   source: string;
   failure?: string;
-  /** Completions and hovers waiting to be answered. */
+  /** Completions, hovers and details waiting to be answered. */
   questions: Ask[];
   /** Requests for an error check; they all receive the answer of one. */
   checks: number[];
@@ -45,10 +45,11 @@ const warm = (service: TypeService) => {
  * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
- * Questions are answered one at a time, completions and hovers first (at most four of them while an error check or a
- * queries request waits), and documents take turns. Only one error check and one queries request per document ever
- * wait: further requests join them and receive the same answer, about the newest source. Queries go before a waiting
- * check. A completion or hover still waiting when its document changes is answered as superseded.
+ * Questions are answered one at a time, completions, hovers and details first (at most four of them while an error
+ * check or a queries request waits), and documents take turns. Only one error check and one queries request per
+ * document ever wait: further requests join them and receive the same answer, about the newest source. Queries go
+ * before a waiting check. A completion, hover or details request still waiting when its document changes is answered
+ * as superseded.
  */
 export function serve(port: Port, create: () => TypeService | Promise<TypeService>, options: ServeOptions = {}) {
   const defer = options.defer ?? ((run: () => void) => void timers.setTimeout(run, 0));
@@ -89,6 +90,13 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     refuse(document, reason);
   };
 
+  const about = (service: TypeService, { question, position, entry }: Ask) => {
+    if (question === 'hover') return service.hover(position);
+    if (question === 'completions') return service.completions(position);
+    if (!service.details) throw new Error('this service does not give details');
+    return entry ? service.details(position, entry) : null;
+  };
+
   const answer = (ids: number[], run: () => Results[keyof Results]) => {
     try {
       const result = run();
@@ -108,9 +116,8 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     if (asking && (!checking || questionsInARow < QUESTIONS_BEFORE_A_CHECK)) {
       served = asking;
       questionsInARow = checking ? questionsInARow + 1 : 0;
-      const { id, question, position } = asking.questions.shift() as Ask;
-      const service = asking.service as TypeService;
-      answer([id], () => (question === 'hover' ? service.hover(position) : service.completions(position)));
+      const asked = asking.questions.shift() as Ask;
+      answer([asked.id], () => about(asking.service as TypeService, asked));
     } else if (checking) {
       served = checking;
       questionsInARow = 0;
@@ -195,7 +202,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     if (reason !== undefined || !document) return send({ type: 'error', id: data.id, error: reason as string });
     if (data.question === 'diagnostics') document.checks.push(data.id);
     else if (data.question === 'queries') document.queries.push(data.id);
-    else if (data.question === 'completions' || data.question === 'hover') document.questions.push(data);
+    else if (['completions', 'hover', 'details'].includes(data.question)) document.questions.push(data);
     else return send({ type: 'error', id: data.id, error: `the worker does not know the question "${data.question}"` });
     schedule();
   };
