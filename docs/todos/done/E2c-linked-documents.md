@@ -10,7 +10,7 @@
 | Branch | `feat/e2c-linked-documents` |
 | PR title | `feat(codemirror-ts): let chosen documents import each other` |
 | Size | M |
-| PR | — |
+| PR | #39 |
 
 ## Goal
 
