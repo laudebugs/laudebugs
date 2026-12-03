@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `F2` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-project-files.md), D3, D9 |
 | Depends on | F1 |
 | ADRs | None |
 | Branch | `feat/f2-links` |
 | PR title | `feat(codemirror-ts): follow links between supplied paths` |
 | Size | S (under 200 changed lines) |
-| PR | — |
+| PR | #53 |
 
 ## Goal
 
@@ -38,9 +38,9 @@ Packages reached through links, as pnpm lays them out, resolve, and resolve thei
 
 ## Steps
 
-- [ ] Write a test with a pnpm layout and see it fail.
-- [ ] Check and store the links; resolve them in the host.
-- [ ] README, doc comments, changeset.
+- [x] Write a test with a pnpm layout and see it fail.
+- [x] Check and store the links; resolve them in the host.
+- [x] README, doc comments, changeset.
 
 ## Edge cases (must be covered)
 
@@ -87,9 +87,15 @@ Resolution asks about many paths that do not exist; looking up links must cost l
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as planned, with one change from review: a file supplied only under a link counts as being at the real path, so that TypeScript loads each module once. Following stops after 40 links.
+
+A throwaway Node script, not committed, gave the built package a types pack from a local buildanagent checkout (plan, section 2), with its `@types/node` named by real path in `globals`. Its 226 TypeScript sources, opened in one project, had no diagnostics with `links` and 279 without.

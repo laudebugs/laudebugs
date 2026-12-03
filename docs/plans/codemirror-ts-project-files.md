@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `66b6f40` (`@laudebugs/codemirror-ts` 0.11.0), inspected 2026-12-03
 - **Asked for by:** the owner, in [issue #50](https://github.com/laudebugs/laudebugs/issues/50)
 - **Builds on:** [codemirror-ts-features](codemirror-ts-features.md), D6 and E9a
-- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/ready/F2-links.md), [F3](../todos/ready/F3-linked-project-check.md)
+- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/done/F2-links.md), [F3](../todos/ready/F3-linked-project-check.md)
 
 ## 1. Goal
 
@@ -48,8 +48,8 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 - **D3. `links`**, an option of `createTypeService` and `createTypeProject`, maps a linked path to its target.
   - A linked path has a `node_modules` part, because only there does TypeScript ask for the real path; elsewhere one file would be loaded twice. `preserveSymlinks` is forced off for the same reason.
   - A link covers its path and everything under it. Where links overlap, the longest path wins, and the path it leads to is looked up in the links again.
-  - A file supplied at the path asked for is used, even under a link. Only where there is none are links followed, for reading, existence and versions.
-  - The real path of a path is where its links lead; where nothing is supplied there but something is at the path itself, it is the path itself.
+  - A file supplied at the path asked for is read there, even under a link. Reading follows links only where there is none.
+  - The real path of a path is always where its links lead. A file supplied only under a link counts as being there, so that each module is loaded once.
   - A link whose target leads back through the same link is refused when the service is made, and following stops after a fixed number of steps in any case.
 - **D4. Sources in folders.** `fileName` and `file()` take a D2 path ending in `.ts` or `.tsx` that is not a declaration file and not under a link. Documents import each other as TypeScript resolves paths. A document's path may not differ only in case from a library, the globals, another document or a supplied file.
 - **D5. A document over a supplied file.** A document may take the path of a supplied file. It starts with the supplied text and is a root. Its edits are what other files see, and disposing of it puts the supplied text back. An `addFile` for that path meanwhile changes only what will be put back. Through `serve`, a document that has received no source yet is not emptied.

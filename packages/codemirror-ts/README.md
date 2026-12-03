@@ -191,6 +191,28 @@ service.diagnostics(); // []
 
 A document, or `fileName`, may take the path of a supplied `.ts` or `.tsx` file. The document starts with that file's text, and the other files of its project see its edits. Once it is disposed of, they see the supplied text again. Calling `addFile` for that path in the meantime changes only the text they will see then. Through a worker, such a document holds the supplied text only until the page sends a source. A CodeMirror editor sends its own text as soon as it is made, so give the editor the supplied text if that is what it should show.
 
+## Links
+
+Where packages are reached through links, as pnpm lays them out, supply each file once, at its real path, and say what is linked:
+
+```ts
+const store = 'node_modules/.pnpm/shop@1.0.0/node_modules/shop';
+const service = createTypeService({
+  ts,
+  libs,
+  files: new Map([[`${store}/index.d.ts`, 'export declare const price: number;']]),
+  links: new Map([['node_modules/shop', store]]),
+});
+service.update("import { price } from 'shop';\nprice;");
+service.diagnostics(); // []
+```
+
+- A linked path must have a `node_modules` part, because only there does TypeScript ask where a link leads. The service turns `preserveSymlinks` off, so setting it changes nothing.
+- A link covers its path and everything under it. Where links overlap, the longest path wins, and the path it leads to is looked up in the links again.
+- A file supplied only under a link counts as being at the real path. A pack of a linked folder, for example, may hold the folder's `package.json` only at the linked path. Where both paths hold a file, each is read at its own path: the linked `package.json` chooses a package's entry, and the module then loads from the real path. Of copies supplied under several links to one path, the one supplied last answers there.
+- A linked package finds its own dependencies from its real folder, and `definition` returns real paths.
+- A document cannot be under a link. `createTypeService` and `createTypeProject` throw for a link that leads back to itself, starts a chain of more than 40 links, or ends at a library or `globals.d.ts`.
+
 ## Types of packages
 
 An import of a package is an error until the service has the package's types. Nothing is fetched: your application supplies the files, as declaration files and `package.json` files at paths under `node_modules/`.
