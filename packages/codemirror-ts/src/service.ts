@@ -16,6 +16,21 @@ export interface Completion {
   kind: string;
   /** Entries sort by this, then by label. */
   sortText: string;
+  /** Where TypeScript would import the name from, and what it needs to find it again. Pass both back to `details`. */
+  source?: string;
+  data?: unknown;
+}
+
+/** What names one completion, to ask for its details. */
+export type CompletionName = Pick<Completion, 'label' | 'source' | 'data'>;
+
+/** More about one completion. */
+export interface Details {
+  /** Such as `(method) Number.toFixed(fractionDigits?: number): string`. */
+  signature: string;
+  documentation: string;
+  /** The tags of its documentation comment, such as `param` or `deprecated`. */
+  tags: { name: string; text: string }[];
 }
 
 export interface Completions {
@@ -71,12 +86,15 @@ export interface TypeService {
   hover(position: number): Hover | null;
   /** Answers every `// ^?` comment. */
   queries?(): Query[];
+  /** More about one of the completions at a position, or null if there is none of that name. */
+  details?(position: number, entry: CompletionName): Details | null;
   dispose(): void;
 }
 
 /** What `createTypeService` returns: a service with every feature. */
 export interface FullTypeService extends TypeService {
   queries(): Query[];
+  details(position: number, entry: CompletionName): Details | null;
 }
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
@@ -225,7 +243,13 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
       return {
         from,
         to,
-        items: (found?.entries ?? []).map(({ name, kind, sortText }) => ({ label: name, kind, sortText })),
+        items: (found?.entries ?? []).map(({ name, kind, sortText, source: from, data }) => ({
+          label: name,
+          kind,
+          sortText,
+          ...(from === undefined ? {} : { source: from }),
+          ...(data === undefined ? {} : { data }),
+        })),
       };
     },
 
@@ -275,6 +299,25 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
         });
       }
       return found;
+    },
+
+    details(position, { label, source: from, data }) {
+      if (!inside(position)) return null;
+      const found = service.getCompletionEntryDetails(
+        main,
+        position,
+        label,
+        {},
+        from,
+        {},
+        data as ts.CompletionEntryData | undefined,
+      );
+      if (!found) return null;
+      return {
+        signature: compiler.displayPartsToString(found.displayParts),
+        documentation: compiler.displayPartsToString(found.documentation),
+        tags: (found.tags ?? []).map(({ name, text }) => ({ name, text: compiler.displayPartsToString(text) })),
+      };
     },
 
     dispose() {

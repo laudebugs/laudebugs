@@ -8,7 +8,7 @@ import {
   type ToWorker,
   timers,
 } from './protocol.js';
-import type { Completions, Diagnostic, Hover, Query } from './service.js';
+import type { CompletionName, Completions, Details, Diagnostic, Hover, Query } from './service.js';
 
 export interface ConnectOptions {
   /**
@@ -28,6 +28,8 @@ export interface TypeClient {
   hover(position: number): Promise<Hover | null>;
   /** Answers every `// ^?` comment. Optional, for a client of your own. */
   queries?(): Promise<Query[]>;
+  /** More about one of the completions at a position. Optional, for a client of your own. */
+  details?(position: number, entry: CompletionName): Promise<Details | null>;
   /**
    * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
    * services and ends every client opened from it. Ending the worker is the caller's.
@@ -38,6 +40,7 @@ export interface TypeClient {
 /** A client that can open others on its worker: what `connect` returns. */
 export interface WorkerClient extends TypeClient {
   queries(): Promise<Query[]>;
+  details(position: number, entry: CompletionName): Promise<Details | null>;
   /**
    * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
    * the document cannot be had, as after dispose, the new client's `ready` and every request reject.
@@ -68,7 +71,7 @@ interface Document {
 /** What a question amounts to when the document changed before the worker reached it. */
 const nothing = ({ question, position }: Request) => {
   if (question === 'completions') return { from: position, to: position, items: [] };
-  return question === 'hover' ? null : [];
+  return question === 'hover' || question === 'details' ? null : [];
 };
 
 // The document the worker holds from the start.
@@ -99,6 +102,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       completions: refuse,
       hover: refuse,
       queries: refuse,
+      details: refuse,
       open: () => refusedClient(reason),
       dispose() {},
     };
@@ -178,14 +182,19 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     };
   }
 
-  const ask = <Q extends Question>(document: Document, question: Q, position = 0): Promise<Results[Q]> => {
+  const ask = <Q extends Question>(
+    document: Document,
+    question: Q,
+    position = 0,
+    entry?: CompletionName,
+  ): Promise<Results[Q]> => {
     if (document.failure) return Promise.reject(document.failure);
     const id = ++nextId;
     const doc = document.id;
     return new Promise((resolve, reject) => {
       pending.set(id, { doc, question, position, resolve: resolve as (result: unknown) => void, reject });
       try {
-        post({ type: 'ask', doc, id, question, position });
+        post({ type: 'ask', doc, id, question, position, entry });
       } catch (error) {
         pending.delete(id);
         reject(new Error(describeError(error)));
@@ -239,6 +248,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     completions: (position) => ask(document, 'completions', position),
     hover: (position) => ask(document, 'hover', position),
     queries: () => ask(document, 'queries'),
+    details: (position, entry) => ask(document, 'details', position, entry),
     open: () => open(document),
     dispose: () => dispose(document),
   });

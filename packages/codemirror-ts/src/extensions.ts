@@ -20,10 +20,13 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import type { TypeClient } from './client.js';
+import type { CompletionName, Details } from './service.js';
 
 export interface TypescriptOptions {
   /** Suggestions as you type. On unless `false`; off, the editor's other completion sources are left alone. */
   completions?: boolean;
+  /** The signature and documentation of the selected suggestion, beside the list. On unless `false`. */
+  details?: boolean;
   /** Underlines under errors. On unless `false`. */
   errors?: boolean;
   /** Types on hover. On unless `false`. */
@@ -42,25 +45,48 @@ const IN_STRING = /^[^'"`\n]*$/;
 // division or a comment; there are no other files whose paths it could complete.
 const BEFORE = /(?:#?[\p{ID_Continue}$\u200c\u200d]+#?|[.#'"`])$/u;
 
-const KINDS: Record<string, string> = {
+// CodeMirror draws an icon for the type of a suggestion; every kind TypeScript names is given the nearest.
+export const KINDS: Record<string, string> = {
+  '': 'text',
+  warning: 'text',
+  string: 'text',
+  label: 'text',
+  link: 'text',
+  'link name': 'text',
+  'link text': 'text',
+  keyword: 'keyword',
+  script: 'namespace',
+  module: 'namespace',
+  directory: 'namespace',
+  'external module name': 'namespace',
+  class: 'class',
+  'local class': 'class',
+  interface: 'interface',
+  type: 'type',
+  'type parameter': 'type',
+  'primitive type': 'type',
+  enum: 'enum',
+  'enum member': 'enum',
   method: 'method',
+  constructor: 'method',
+  call: 'method',
+  construct: 'method',
   function: 'function',
   'local function': 'function',
   property: 'property',
   getter: 'property',
   setter: 'property',
+  accessor: 'property',
+  index: 'property',
+  'JSX attribute': 'property',
   const: 'constant',
+  using: 'constant',
+  'await using': 'constant',
   let: 'variable',
   var: 'variable',
   'local var': 'variable',
   parameter: 'variable',
-  class: 'class',
-  interface: 'interface',
-  type: 'type',
-  'type parameter': 'type',
-  enum: 'enum',
-  module: 'namespace',
-  keyword: 'keyword',
+  alias: 'variable',
 };
 
 /** Keeps the worker's copy of the source up to date. Call it before asking anything about a state. */
@@ -109,7 +135,33 @@ export function claim(client: TypeClient, view: object) {
   };
 }
 
-export function completionSource(client: TypeClient, sync: Sync): CompletionSource {
+/** Draws details as text; a documentation comment is the author's, and is never read as HTML. */
+function draw({ signature, documentation, tags }: Details) {
+  const dom = document.createElement('div');
+  dom.className = 'cm-ts-details';
+  dom.appendChild(document.createElement('code')).textContent = signature;
+  if (documentation) dom.appendChild(document.createElement('p')).textContent = documentation;
+  for (const { name, text } of tags) {
+    dom.appendChild(document.createElement('p')).textContent = text ? `@${name} ${text}` : `@${name}`;
+  }
+  return dom;
+}
+
+/** Asks about one suggestion when it is selected, about the text as it is by then. */
+export async function detailsOf(
+  client: TypeClient,
+  sync: Sync,
+  view: { readonly state: EditorState },
+  entry: CompletionName,
+) {
+  if (!serves(client, view)) return null;
+  sync(view.state);
+  const { doc, selection } = view.state;
+  const found = await client.details?.(selection.main.head, entry).catch(() => null);
+  return found && view.state.doc === doc ? found : null;
+}
+
+export function completionSource(client: TypeClient, sync: Sync, { details = true } = {}): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const line = context.state.doc.lineAt(context.pos);
     if (!serves(client, context.view)) return null;
@@ -129,7 +181,17 @@ export function completionSource(client: TypeClient, sync: Sync): CompletionSour
       // Only inside a string does a chosen entry replace text after the cursor.
       to: found.to === context.pos ? undefined : found.to,
       validFor: quoted ? IN_STRING : IN_WORD,
-      options: found.items.map(({ label, kind, sortText }): Completion => ({ label, type: KINDS[kind], sortText })),
+      options: found.items.map(({ label, kind, sortText, source, data }): Completion => {
+        const option: Completion = { label, type: KINDS[kind], sortText };
+        const { view } = context;
+        if (details && client.details && view) {
+          option.info = async () => {
+            const about = await detailsOf(client, sync, view, { label, source, data });
+            return about && draw(about);
+          };
+        }
+        return option;
+      }),
     };
   };
 }
@@ -266,6 +328,8 @@ const escapeStays = Prec.highest(
 const theme = EditorView.baseTheme({
   '.cm-ts-hover': { padding: '4px 8px', maxWidth: '40em', whiteSpace: 'pre-wrap' },
   '.cm-ts-hover p': { margin: '4px 0 0' },
+  '.cm-ts-details': { whiteSpace: 'pre-wrap', maxWidth: '40em' },
+  '.cm-ts-details p': { margin: '4px 0 0' },
   '.cm-ts-query': { paddingLeft: '1ch', opacity: '0.7', fontStyle: 'italic' },
 });
 
@@ -277,7 +341,8 @@ const theme = EditorView.baseTheme({
  * in use gets no answers, and an error in the console says why.
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
-  const { completions = true, errors = true, hover = true, twoslash = false, errorDelayMs = 300 } = options;
+  const { completions = true, details = true, errors = true, hover = true } = options;
+  const { twoslash = false, errorDelayMs = 300 } = options;
   if (!completions && !errors && !hover && !twoslash) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
@@ -295,7 +360,7 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
   });
   return [
     follow,
-    completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync)] })] : [],
+    completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync, { details })] })] : [],
     errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
     hover ? hoverTooltip(hoverSource(client, sync)) : [],
     twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],

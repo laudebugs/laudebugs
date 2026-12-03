@@ -4,8 +4,10 @@ export type { Port } from './protocol.js';
 export { type ServeOptions, serve } from './serve.js';
 export {
   type Completion,
+  type CompletionName,
   type Completions,
   createTypeService,
+  type Details,
   type Diagnostic,
   type FullTypeService,
   type Hover,
