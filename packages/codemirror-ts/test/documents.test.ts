@@ -93,7 +93,8 @@ describe('several documents', () => {
       { type: 'ready', protocol: PROTOCOL },
       { type: 'opened', doc: 1 },
     ]);
-    expect(calls.filter((call) => call.startsWith('1 '))).toEqual(['1 update ']);
+    // Not even an empty source: one is passed on only once the page sends it.
+    expect(calls.filter((call) => call.startsWith('1 '))).toEqual([]);
   });
 
   it('takes documents in turn', async () => {

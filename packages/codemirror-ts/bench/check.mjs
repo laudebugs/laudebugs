@@ -643,8 +643,8 @@ async function run(browser, url) {
     await evaluate(`client.addFile('node_modules/shop/index.d.ts', 'export declare const price: number;')`);
     const gone = await until(async () => (await underlined()) === 0, 5000);
     check('the error goes once its types are supplied, with nothing typed', !!gone, await underlined());
-    const refused = await evaluate("client.addFile('shop.d.ts', '').then(() => 'added', (error) => error.message)");
-    check('a file outside node_modules is refused', /node_modules/.test(refused), refused);
+    const refused = await evaluate("client.addFile('../shop.d.ts', '').then(() => 'added', (error) => error.message)");
+    check('a path that is not relative is refused', /relative/.test(refused), refused);
   }
 
   check('the console has no errors', browser.errors.length === 0, browser.errors);
