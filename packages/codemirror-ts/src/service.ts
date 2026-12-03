@@ -21,7 +21,7 @@ export interface Completion {
 export interface Completions {
   /** The text a chosen entry replaces: from inclusive, to exclusive. */
   from: number;
-  /** The position asked about, or the end of the string literal when the position is inside one. */
+  /** The position asked about. Inside a string literal with suggested values, the end of its contents. */
   to: number;
   items: Completion[];
 }
@@ -62,7 +62,8 @@ export interface TypeService {
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
 const WORD_BEFORE = /#?[\p{ID_Continue}$\u200c\u200d]*$/u;
 const FILE_NAME = /^[^/\\]+\.tsx?$/;
-const DECLARATION_FILE = /\.d\.tsx?$/i;
+// TypeScript also reads names such as a.d.css.ts as declarations.
+const DECLARATION_FILE = /\.d\.(?:.*\.)?ts$|\.d\.tsx$/i;
 const GLOBALS = '/globals.d.ts';
 // Far longer than any name; searching the whole text before the position grows quadratically on long runs.
 const LONGEST_WORD = 512;

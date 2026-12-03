@@ -123,12 +123,14 @@ describe('completions', () => {
     expect(accept(marked, label)).toBe(result);
   });
 
-  // The cursor's word was once found with a pattern run over the whole text before it, which grew quadratically:
-  // this source took seconds per request, far past the test's time limit.
-  it('stays quick after a very long run of letters', { timeout: 4000 }, () => {
-    const source = `const data = '${'A'.repeat(200_000)}';\ncons`;
+  // Inside a string with nothing to suggest, the word before the position is found with a pattern. Run over the
+  // whole text before the position it grows quadratically: this source took seconds per request.
+  it('stays quick after a very long run of letters', { timeout: 2000 }, () => {
+    const source = `const data = '${'A'.repeat(50_000)}';`;
+    const position = source.length - 2;
     const current = open(source);
-    for (let i = 0; i < 3; i++) expect(current.completions(source.length).from).toBe(source.length - 4);
+    for (let i = 0; i < 3; i++)
+      expect(current.completions(position)).toMatchObject({ from: position - 512, to: position });
   });
 
   it('is empty for a position outside the text', () => {
@@ -162,12 +164,20 @@ it('returns only plain data', () => {
   }
 });
 
-it.each(['./a.ts', '/main.ts', 'main', 'main.js', 'a/b.ts', 'globals.d.ts', 'Globals.ts', 'Lib.es5.d.ts', 'main.d.ts'])(
-  'refuses the file name %s at the start',
-  (fileName) => {
-    expect(() => createTypeService({ ts, libs, globals, fileName })).toThrow('fileName');
-  },
-);
+it.each([
+  './a.ts',
+  '/main.ts',
+  'main',
+  'main.js',
+  'a/b.ts',
+  'globals.d.ts',
+  'Globals.ts',
+  'Lib.es5.d.ts',
+  'main.d.ts',
+  'a.d.css.ts',
+])('refuses the file name %s at the start', (fileName) => {
+  expect(() => createTypeService({ ts, libs, globals, fileName })).toThrow('fileName');
+});
 
 it('type-checks .tsx once the globals declare the elements, as the readme says', () => {
   service = createTypeService({
