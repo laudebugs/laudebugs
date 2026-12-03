@@ -18,6 +18,7 @@ To rehearse the plan and the pack without publishing: `gh workflow run release.y
 | Setting | Value |
 |---|---|
 | Actions secret `RELEASE_PR_TOKEN` | A fine-grained personal access token for this repository only, with **Contents** and **Pull requests** read and write |
+| Signed commits on `main`, if required | Nothing to set: the workflow makes the version commit through the API, so GitHub signs it |
 | Branch protection on `main` | Require a pull request with **0 approvals** (or the version pull request cannot merge itself), and require the `gate` status check |
 | General → Pull Requests | Allow auto-merge, allow squash merging |
 | Environment `release` → deployment branches | Selected: the **branch** `main` |

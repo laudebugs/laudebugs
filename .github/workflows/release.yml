@@ -115,8 +115,9 @@ jobs:
             echo "::error::The RELEASE_PR_TOKEN secret is missing (docs/guides/releasing.md)."
             exit 1
           fi
-          gh auth setup-git
-          git push --force "https://github.com/$REPO.git" "HEAD:refs/heads/$BRANCH"
+          # A commit pushed with git is unsigned, which main's "require signed commits" rule refuses, so the checked
+          # commit is made again through the API, and GitHub signs it.
+          node scripts/version-commit.mjs "$BASE" HEAD "$BRANCH"
           number=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -z "$number" ]; then
             url=$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "chore(release): version packages" \
