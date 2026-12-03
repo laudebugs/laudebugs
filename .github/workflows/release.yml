@@ -27,7 +27,7 @@ defaults:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 5
     permissions:
       contents: read
@@ -47,7 +47,7 @@ jobs:
   version:
     needs: plan
     if: github.event_name == 'push' && needs.plan.outputs.needs_version == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 10
     permissions:
       contents: read
@@ -80,7 +80,7 @@ jobs:
   # applied to the index only, so the checker that runs is main's.
   version-pr:
     needs: version
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 10
     permissions:
       contents: read
@@ -134,7 +134,7 @@ jobs:
   pack:
     needs: plan
     if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 20
     permissions:
       contents: read
@@ -154,11 +154,13 @@ jobs:
           set -euo pipefail
           mkdir -p out
           : > out/publish.tsv
-          jq -r '.[] | [.dir, .name, .version, .distTag] | @tsv' <<<"$PACKAGES" | while IFS=$'\t' read -r dir name version dist_tag; do
+          # jq on Windows ends lines with CRLF.
+          jq -r '.[] | [.dir, .name, .version, .distTag] | @tsv' <<<"$PACKAGES" | tr -d '\r' | while IFS=$'\t' read -r dir name version dist_tag; do
             # One folder per package, so the tarball is whatever lands in it: pnpm's output also carries the build's.
-            dest=$(mktemp -d)
-            pnpm --filter "$name" pack --pack-destination "$dest"
-            file=$(ls "$dest"/*.tgz)
+            mkdir -p "staging/$dir"
+            # pnpm is a native program, so it needs the Windows form of the path.
+            pnpm --filter "$name" pack --pack-destination "$(pwd -W 2>/dev/null || pwd)/staging/$dir"
+            file=$(ls "staging/$dir"/*.tgz)
             tar -tzf "$file"
             mv "$file" out/
             printf '%s\t%s\t%s\t%s\t%s\n' "$(basename "$file")" "$name" "$version" "$dist_tag" "$dir-v$version" >> out/publish.tsv
@@ -175,7 +177,7 @@ jobs:
   publish:
     needs: [plan, pack]
     if: github.event_name == 'push' && needs.plan.outputs.publish == 'true'
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 10
     environment: release
     permissions:
@@ -200,7 +202,7 @@ jobs:
   # Records each release as a tag. A tag made with the run's own token starts no workflow.
   tag:
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     timeout-minutes: 5
     permissions:
       contents: write
