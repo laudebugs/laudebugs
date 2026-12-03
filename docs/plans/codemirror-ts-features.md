@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `53ea072`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [codemirror-ts](codemirror-ts.md)
-- **Todos:** [E1](../todos/done/E1-browser-checks.md), [E2a](../todos/done/E2a-documents-in-the-worker.md), [E2b](../todos/done/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/done/E4-completion-details.md), [E5](../todos/done/E5-go-to-definition.md), [E6](../todos/done/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/done/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/done/E10-custom-rendering.md)
+- **Todos:** [E1](../todos/done/E1-browser-checks.md), [E2a](../todos/done/E2a-documents-in-the-worker.md), [E2b](../todos/done/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/done/E3-reparse-only-changes.md), [E4](../todos/done/E4-completion-details.md), [E5](../todos/done/E5-go-to-definition.md), [E6](../todos/done/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/done/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/done/E10-custom-rendering.md)
 
 ## 1. Goal
 
@@ -60,7 +60,7 @@ From its source (archived, last pushed 2025-09-18), read 2026-12-02:
 | A hook on file updates, used to fetch types of imported packages | no | E9a takes files the application supplies; fetching them is not planned (the owner dropped it) |
 | A filter on which editor updates are sent; adding its own worker methods | no | not planned (opinion: no user for them yet) |
 
-Also missing from 0.1.0: parameter hints while typing a call (E8) and re-reading only the edited part of a file (E3).
+Also missing from 0.1.0: parameter hints while typing a call (E8) and re-reading only the edited part of a file (E3, tried and not kept: it helps some sources and slows others).
 
 ## 3. Does WebAssembly make it faster?
 
