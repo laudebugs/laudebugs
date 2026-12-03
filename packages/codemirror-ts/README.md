@@ -31,6 +31,8 @@ service.completions(position); // { from, items: [{ label, kind, sortText }] }
 service.hover(6); // { from: 6, to: 7, text: 'const n: number', documentation: '' }
 ```
 
+For a `.tsx` source, pass `fileName: 'main.tsx'` and set `compilerOptions.jsx`.
+
 Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules.
 
 ## Licence

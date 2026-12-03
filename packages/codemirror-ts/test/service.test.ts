@@ -18,8 +18,11 @@ const open = (source: string) => {
 };
 afterEach(() => service?.dispose());
 
-/** The position marked by `|` in the text, and the text without it. */
-const at = (marked: string) => ({ position: marked.indexOf('|'), source: marked.replace('|', '') });
+/** The position marked by the last `|` in the text, and the text without it; earlier ones are TypeScript's. */
+const at = (marked: string) => {
+  const position = marked.lastIndexOf('|');
+  return { position, source: marked.slice(0, position) + marked.slice(position + 1) };
+};
 const labels = (found: { items: { label: string }[] }) => found.items.map((item) => item.label);
 
 describe('collectLibs', () => {
@@ -65,6 +68,18 @@ describe('diagnostics', () => {
     expect(open("import x from 'somewhere';\nx;").diagnostics()[0]?.code).toBe(2307);
   });
 
+  it.each(['declare const x: Nope;', 'declare const ;'])('reports a mistake in the globals: %s', (broken) => {
+    service = createTypeService({ ts, libs, globals: broken });
+    service.update('const a = 1;');
+    expect(service.diagnostics()[0]).toMatchObject({ from: 0, to: 0, message: expect.stringContaining('globals: ') });
+  });
+
+  it('ignores a lib compiler option, since the libraries are the files passed in', () => {
+    service = createTypeService({ ts, libs, compilerOptions: { lib: ['lib.dom.d.ts'] } });
+    service.update('const a = 1;');
+    expect(service.diagnostics()).toEqual([]);
+  });
+
   it('shows a bad compiler option at the start of the source', () => {
     service = createTypeService({ ts, libs, compilerOptions: { isolatedDeclarations: true, declaration: false } });
     service.update('export const a = 1;');
@@ -85,6 +100,24 @@ describe('completions', () => {
     const found = open(source).completions(position);
     expect(found.from).toBe(position - 3);
     expect(labels(found)).toContain('total');
+  });
+
+  /** What the source becomes when the entry `label` is chosen at the marked position. */
+  const accept = (marked: string, label: string) => {
+    const { position, source } = at(marked);
+    const found = open(source).completions(position);
+    expect(labels(found)).toContain(label);
+    return source.slice(0, found.from) + label + source.slice(position);
+  };
+
+  it.each([
+    ["const a: 'foo-bar' | 'baz' = 'foo-b|';", 'foo-bar', "const a: 'foo-bar' | 'baz' = 'foo-bar';"],
+    ["const o = { 'a-b': 1 };\no['a-|'];", 'a-b', "const o = { 'a-b': 1 };\no['a-b'];"],
+    ["const a: 'x y' = 'x |';", 'x y', "const a: 'x y' = 'x y';"],
+    ['class A { #foo = 1; m() { this.#f| } }', '#foo', 'class A { #foo = 1; m() { this.#foo } }'],
+    ['class A { #foo = 1; m() { this.#| } }', '#foo', 'class A { #foo = 1; m() { this.#foo } }'],
+  ])('accepting a suggestion in %j replaces what was typed', (marked, label, result) => {
+    expect(accept(marked, label)).toBe(result);
   });
 
   it('is empty for a position outside the text', () => {
@@ -117,6 +150,13 @@ it('returns only plain data', () => {
     expect(structuredClone(value)).toEqual(value);
   }
 });
+
+it.each(['./a.ts', '/main.ts', 'main', 'main.js', 'a/b.ts', 'globals.d.ts', 'lib.es5.d.ts'])(
+  'refuses the file name %s at the start',
+  (fileName) => {
+    expect(() => createTypeService({ ts, libs, globals, fileName })).toThrow('fileName');
+  },
+);
 
 it('refuses to start without libraries', () => {
   expect(() => createTypeService({ ts, libs: new Map() })).toThrow('collectLibs');

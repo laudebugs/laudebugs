@@ -54,15 +54,21 @@ export interface TypeService {
   dispose(): void;
 }
 
-const WORD_BEFORE = /[\p{ID_Continue}$‌‍]*$/u;
+// The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
+const WORD_BEFORE = /#?[\p{ID_Continue}$\u200c\u200d]*$/u;
+const FILE_NAME = /^[^/\\]+\.tsx?$/;
+const GLOBALS = '/globals.d.ts';
 
 export function createTypeService(options: TypeServiceOptions): TypeService {
   const { ts: compiler, libs, globals, fileName = 'main.ts' } = options;
   if (libs.size === 0) throw new Error('createTypeService: no library files; pass the result of collectLibs');
 
   const main = `/${fileName}`;
+  if (!FILE_NAME.test(fileName) || main === GLOBALS || libs.has(fileName)) {
+    throw new Error(`createTypeService: fileName "${fileName}" must be a bare .ts or .tsx name of its own`);
+  }
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
-  if (globals !== undefined) files.set('/globals.d.ts', globals);
+  if (globals !== undefined) files.set(GLOBALS, globals);
   files.set(main, '');
   let version = 0;
 
@@ -76,6 +82,7 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     // The libraries are the files passed in, all of them roots; nothing is looked up on disk.
     noLib: true,
     types: [],
+    lib: undefined,
     noEmit: true,
   };
 
@@ -107,13 +114,17 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     },
 
     diagnostics() {
-      const found = [
-        ...service.getCompilerOptionsDiagnostics(),
-        ...service.getSyntacticDiagnostics(main),
-        ...service.getSemanticDiagnostics(main),
-      ];
+      const of = (name: string) => [...service.getSyntacticDiagnostics(name), ...service.getSemanticDiagnostics(name)];
+      // A mistake in the globals would otherwise only show as odd results in the source.
+      const inGlobals = (files.has(GLOBALS) ? of(GLOBALS) : []).map((item) => ({
+        from: 0,
+        to: 0,
+        severity: severity(item.category),
+        message: `globals: ${compiler.flattenDiagnosticMessageText(item.messageText, '\n')}`,
+        code: item.code,
+      }));
       const length = source().length;
-      return found.map((item) => {
+      const inSource = [...service.getCompilerOptionsDiagnostics(), ...of(main)].map((item) => {
         // A problem with the options has no place in the source; it is shown at the start.
         const from = Math.min(item.start ?? 0, length);
         return {
@@ -124,12 +135,16 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
           code: item.code,
         };
       });
+      return [...inGlobals, ...inSource];
     },
 
     completions(position) {
       if (!inside(position)) return { from: 0, items: [] };
-      const from = position - (WORD_BEFORE.exec(source().slice(0, position))?.[0].length ?? 0);
       const found = service.getCompletionsAtPosition(main, position, {});
+      // Inside a string TypeScript says what to replace; elsewhere it is the word before the position.
+      const span = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
+      const word = WORD_BEFORE.exec(source().slice(0, position))?.[0].length ?? 0;
+      const from = span && span.start <= position ? span.start : position - word;
       return {
         from,
         items: (found?.entries ?? []).map(({ name, kind, sortText }) => ({ label: name, kind, sortText })),
