@@ -1,6 +1,6 @@
 # @laudebugs/codemirror-ts
 
-Suggestions, signature help, error underlines and types on hover for a TypeScript editor built on [CodeMirror 6](https://codemirror.net/), with TypeScript running in a Web Worker and no server. The service underneath also works without CodeMirror.
+Suggestions, signature help, go to definition, error underlines and types on hover for a TypeScript editor built on [CodeMirror 6](https://codemirror.net/), with TypeScript running in a Web Worker and no server. The service underneath also works without CodeMirror.
 
 ## Install
 
@@ -69,9 +69,10 @@ worker.terminate(); // once no editor needs it
 - Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
 - The selected suggestion shows its signature, documentation and tags beside the list, asked for only then.
 - While a call is typed, its signature shows above the line (below, where there is no room) with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it. It closes on Escape, on leaving the call, on moving into the `{ }` body of a function passed to it, and when the editor loses focus, a click on the hint included.
-- Switch features off with `typescript(client, { completions: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
+- Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library or the globals the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
+- Switch features off with `typescript(client, { completions: false, definition: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
 - `typescript(client, { twoslash: true })` shows, after each line comment of the form `//  ^?`, the type of the name above the caret. The comment needs a line of its own.
-- The language extension is yours: `typescript(client)` adds suggestions, signature help, errors and hover, not highlighting.
+- The language extension is yours: `typescript(client)` adds suggestions, signature help, go to definition, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
 - Errors are checked, and queries answered, after typing pauses for 300 ms; set `errorDelayMs` to change that.
@@ -136,12 +137,12 @@ Documents cannot import one another.
 
 ## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `details`, `signatureHelp`, `hover`, `queries`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `details`, `signatureHelp`, `definition`, `hover`, `queries`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
 - The first document's service is warmed up before the first client's `ready` resolves.
-- Questions about a position (completions, hovers, details and signature help) are answered before a waiting error check or queries request, but at most four before those get their turn.
+- Questions about a position (completions, hovers, details, signature help and definitions) are answered before a waiting error check or queries request, but at most four before those get their turn.
 - A question about a position still waiting when the source changes comes back empty, since its position no longer means anything.
 - The page and the worker script must speak the same protocol, as the same version does; the client refuses another.
 - Only one error check and one queries request per document wait at a time; further requests join them and get their answer, about that document's newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.

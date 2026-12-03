@@ -8,7 +8,15 @@ import {
   completionStatus,
 } from '@codemirror/autocomplete';
 import { type Diagnostic, linter } from '@codemirror/lint';
-import { type EditorState, type Extension, Prec, StateEffect, StateField, type Text } from '@codemirror/state';
+import {
+  type EditorState,
+  type Extension,
+  Prec,
+  StateEffect,
+  StateField,
+  type Text,
+  type TransactionSpec,
+} from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -22,7 +30,7 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import type { TypeClient } from './client.js';
-import type { CompletionName, Details, SignatureHelp } from './service.js';
+import type { CompletionName, Definition, Details, SignatureHelp } from './service.js';
 
 export interface TypescriptOptions {
   /** Suggestions as you type. On unless `false`; off, the editor's other completion sources are left alone. */
@@ -34,6 +42,13 @@ export interface TypescriptOptions {
    * leaving the call or when the editor loses focus. On unless `false`.
    */
   signatureHelp?: boolean;
+  /** Mod-click or F12 on a name selects where the source defines it. On unless `false`. */
+  definition?: boolean;
+  /**
+   * Called when a name is defined outside the source, in a library or the globals. The extension opens nothing
+   * itself.
+   */
+  onDefinition?: (definition: Definition) => void;
   /** Underlines under errors. On unless `false`. */
   errors?: boolean;
   /** Types on hover. On unless `false`. */
@@ -452,6 +467,68 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
   ),
 ];
 
+/** The part of an editor that going to a definition needs. */
+interface Movable {
+  readonly state: EditorState;
+  dispatch(transaction: TransactionSpec): void;
+}
+
+/** Selects the definition of the name at a position, or hands it on where it is not in the source. */
+export async function goToDefinition(
+  client: TypeClient,
+  sync: Sync,
+  view: Movable,
+  position: number,
+  elsewhere?: (definition: Definition) => void,
+) {
+  if (!serves(client, view)) return;
+  sync(view.state);
+  const { doc, selection } = view.state;
+  const found = await client.definition?.(position).catch(() => []);
+  // The reader has moved on: leave them where they are.
+  if (view.state.doc !== doc || !view.state.selection.eq(selection)) return;
+  const here = found?.find((definition) => definition.here);
+  if (here) {
+    view.dispatch({ selection: { anchor: here.from, head: here.to }, scrollIntoView: true });
+  } else if (found?.[0]) elsewhere?.(found[0]);
+}
+
+const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: Definition) => void): Extension => {
+  // Where the button went down: a drag ends in a click too, and what it selected is the reader's.
+  let pressed = { x: 0, y: 0 };
+  const handlers = EditorView.domEventHandlers({
+    mousedown(event) {
+      pressed = { x: event.clientX, y: event.clientY };
+      return false;
+    },
+    // The click, which follows the mouse-up, so that the editor has finished moving the cursor. Left to the editor
+    // too: where there is no definition, the click has done what it usually does.
+    click(event, view) {
+      if (event.button !== 0 || !(event.metaKey || event.ctrlKey)) return false;
+      // Not a drag, and not the second click of a double-click, which has selected a word.
+      if (event.detail > 1 || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 4) return false;
+      const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      const at = position === null ? null : view.coordsAtPos(position);
+      // Not a click in the empty space after a line, whose nearest position is the line's last.
+      if (position === null || !at || Math.abs(event.clientX - at.left) > 2 * view.defaultCharacterWidth) return false;
+      void goToDefinition(client, sync, view, position, elsewhere);
+      return false;
+    },
+  });
+  const keys = keymap.of([
+    {
+      key: 'F12',
+      run(view) {
+        // Left to any other binding of the key where this one cannot answer.
+        if (!client.definition || !serves(client, view)) return false;
+        void goToDefinition(client, sync, view, view.state.selection.main.head, elsewhere);
+        return true;
+      },
+    },
+  ]);
+  return [handlers, keys];
+};
+
 /** Escape with suggestions open closes them and goes no further, so the page around the editor does not react too. */
 const escapeStays = Prec.highest(
   EditorView.domEventHandlers({
@@ -479,7 +556,7 @@ const theme = EditorView.baseTheme({
 });
 
 /**
- * Suggestions, signature help, error underlines and types on hover for a TypeScript editor, each of which can be switched off. The
+ * Suggestions, signature help, go to definition, error underlines and types on hover for a TypeScript editor, each of which can be switched off. The
  * editor still needs a language extension for highlighting. The suggestions replace any other completion source.
  *
  * Give each editor its own client: `client.open()` makes more on the same worker. A second editor on a client that is
@@ -487,8 +564,8 @@ const theme = EditorView.baseTheme({
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
   const { completions = true, details = true, errors = true, hover = true } = options;
-  const { signatureHelp = true, twoslash = false, errorDelayMs = 300 } = options;
-  if (!completions && !errors && !hover && !signatureHelp && !twoslash) return [];
+  const { definition = true, signatureHelp = true, twoslash = false, errorDelayMs = 300 } = options;
+  if (!completions && !definition && !errors && !hover && !signatureHelp && !twoslash) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);
@@ -507,6 +584,7 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
     follow,
     completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync, { details })] })] : [],
     signatureHelp ? signatureHints(client, sync) : [],
+    definition ? definitions(client, sync, options.onDefinition) : [],
     errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
     hover ? hoverTooltip(hoverSource(client, sync)) : [],
     twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],

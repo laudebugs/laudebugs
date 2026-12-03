@@ -10,7 +10,7 @@
 | Branch | `feat/e2b-documents-in-the-editor` |
 | PR title | `feat(codemirror-ts): give each editor its own document on a shared worker` |
 | Size | M |
-| PR | — |
+| PR | #26 |
 
 ## Goal
 

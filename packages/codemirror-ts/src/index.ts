@@ -7,6 +7,7 @@ export {
   type CompletionName,
   type Completions,
   createTypeService,
+  type Definition,
   type Details,
   type Diagnostic,
   type FullTypeService,

@@ -32,7 +32,7 @@ interface Document {
 // A first completion and error check cost far more than later ones, so they are paid before anyone asks.
 const WARM_UP = 'const warmUp = 1;\nwarmUp.';
 // The questions answered one by one, before work on the whole source.
-const ABOUT_A_POSITION: readonly string[] = ['completions', 'hover', 'details', 'signatureHelp'];
+const ABOUT_A_POSITION: readonly string[] = ['completions', 'hover', 'details', 'signatureHelp', 'definition'];
 // With an error check or queries waiting, this many questions are answered at most before it gets its turn.
 const QUESTIONS_BEFORE_A_CHECK = 4;
 
@@ -47,7 +47,7 @@ const warm = (service: TypeService) => {
  * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
- * Questions are answered one at a time, those about a position (completions, hovers, details and signature help) first,
+ * Questions are answered one at a time, those about a position (completions, hovers, details, signature help and definitions) first,
  * though at most four of them while an error check or a queries request waits, and documents take turns. Only one error
  * check and one queries request per document ever wait: further requests join them and receive the same answer, about
  * the newest source. Queries go before a waiting check. A question about a position still waiting when its document
@@ -95,6 +95,10 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
   const about = (service: TypeService, { question, position, entry }: Ask) => {
     if (question === 'hover') return service.hover(position);
     if (question === 'completions') return service.completions(position);
+    if (question === 'definition') {
+      if (!service.definition) throw new Error('this service does not find definitions');
+      return service.definition(position);
+    }
     if (question === 'signatureHelp') {
       if (!service.signatureHelp) throw new Error('this service does not give signature help');
       return service.signatureHelp(position);

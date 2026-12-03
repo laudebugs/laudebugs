@@ -67,6 +67,17 @@ export interface SignatureHelp {
   parameter: { from: number; to: number } | null;
 }
 
+/** Where a name is defined. */
+export interface Definition {
+  /** The source's own file name, `globals.d.ts`, or a library such as `lib.es5.d.ts`. */
+  file: string;
+  /** Whether that is the source itself, so that the offsets are into it. */
+  here: boolean;
+  /** The defining name, as offsets into that file. */
+  from: number;
+  to: number;
+}
+
 export interface TypeServiceOptions {
   /** The TypeScript module, so the application chooses the version and how it is loaded. */
   ts: typeof ts;
@@ -103,6 +114,8 @@ export interface TypeService {
    * an argument.
    */
   signatureHelp?(position: number): SignatureHelp | null;
+  /** Where the name at a position is defined; empty where there is none. */
+  definition?(position: number): Definition[];
   dispose(): void;
 }
 
@@ -111,6 +124,7 @@ export interface FullTypeService extends TypeService {
   queries(): Query[];
   details(position: number, entry: CompletionName): Details | null;
   signatureHelp(position: number): SignatureHelp | null;
+  definition(position: number): Definition[];
 }
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
@@ -358,6 +372,17 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
       // Arguments past the last parameter belong to it when it takes any number.
       const parameter = parameters[found.argumentIndex] ?? (variadic ? parameters.at(-1) : undefined);
       return { signatures: drawn.map((signature) => signature.text), active, parameter: parameter ?? null };
+    },
+
+    definition(position) {
+      if (!inside(position)) return [];
+      return (service.getDefinitionAtPosition(main, position) ?? []).map(({ fileName: found, textSpan }) => ({
+        // Without the leading slash, and without the service's own folder.
+        file: found.slice(found.startsWith(`${own}/`) ? own.length + 1 : 1),
+        here: found === main,
+        from: textSpan.start,
+        to: textSpan.start + textSpan.length,
+      }));
     },
 
     dispose() {

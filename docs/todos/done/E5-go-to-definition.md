@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `E5` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D5, D7 |
 | Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e5-go-to-definition` |
 | PR title | `feat(codemirror-ts): go to definition` |
 | Size | M |
-| PR | — |
+| PR | #34 |
 
 ## Goal
 
@@ -39,10 +39,10 @@ Cmd or Ctrl click, or F12, goes to where a name is defined.
 
 ## Steps
 
-- [ ] Select a definition in the same document.
-- [ ] Hand library and globals locations to `onDefinition`; never open them.
-- [ ] Do nothing when there is no definition.
-- [ ] Raise the protocol number (D9).
+- [x] Select a definition in the same document.
+- [x] Hand library and globals locations to `onDefinition`; never open them.
+- [x] Do nothing when there is no definition.
+- [x] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -82,9 +82,17 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described, with one addition to the shape: each definition also says whether it is `here`, in the source itself, since the editor does not know the service's file name. The click is acted on after the editor has handled it, so a click that finds nothing has already done what it usually does. A definition in the source is preferred to one elsewhere. `definition` is optional on `TypeService` and `TypeClient`. The protocol is 6.
+
+Verified in headless Chrome by mouse and by F12.
+
+Review found that a drag with Cmd or Ctrl held jumped to a definition and lost what had been selected; it no longer does. A double-click jumps on its first click, as in other editors, and its second click does not ask again.
