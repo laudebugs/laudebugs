@@ -134,7 +134,7 @@ describe('the names of files', () => {
     expect(() => files.file(name)).toThrow('is taken');
   });
 
-  it.each(['globals.d.ts', 'globals.ts', 'lib.es5.d.ts', 'a/b.ts', 'main.js'])('refuses %s', (name) => {
+  it.each(['globals.d.ts', 'globals.ts', 'lib.es5.d.ts', 'a/../b.ts', 'main.js'])('refuses %s', (name) => {
     expect(() => files.file(name)).toThrow('fileName');
   });
 

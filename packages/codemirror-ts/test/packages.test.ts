@@ -83,20 +83,14 @@ it('shares what is added with the whole project', () => {
   expect(codes(main.diagnostics())).toEqual([MISMATCH]);
 });
 
-it.each([
-  'shop.d.ts',
-  '/node_modules/shop/index.d.ts',
-  'node_modules',
-  'node_modules/',
-  'node_modules/../main.ts',
-  'node_modules/shop/./index.d.ts',
-  'node_modules//index.d.ts',
-  'other/node_modules/shop.d.ts',
-])('refuses %s', (path) => {
-  const typed = createTypeService({ ts, libs });
-  expect(() => typed.addFile(path, '')).toThrow('node_modules');
-  expect(() => createTypeService({ ts, libs, files: new Map([[path, '']]) })).toThrow('node_modules');
-});
+it.each(['/node_modules/shop/index.d.ts', 'node_modules/', 'node_modules/../main.ts', 'node_modules//index.d.ts'])(
+  'refuses %s',
+  (path) => {
+    const typed = createTypeService({ ts, libs });
+    expect(() => typed.addFile(path, '')).toThrow('not a relative path');
+    expect(() => createTypeService({ ts, libs, files: new Map([[path, '']]) })).toThrow('not a relative path');
+  },
+);
 
 it('makes the language service anew once after files are added, and never otherwise', () => {
   const made = vi.fn(ts.createLanguageService);
@@ -198,7 +192,7 @@ describe('through the worker', () => {
     await client.addFile('node_modules/shop/index.d.ts', TYPES);
     await settle();
     expect(stale).toBe(1);
-    await expect(client.addFile('shop.d.ts', '')).rejects.toThrow('node_modules');
+    await expect(client.addFile('../shop.d.ts', '')).rejects.toThrow('not a relative path');
     expect(fetched).not.toHaveBeenCalled();
     client.dispose();
   });

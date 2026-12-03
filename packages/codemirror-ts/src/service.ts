@@ -88,7 +88,7 @@ export interface SignatureHelp {
 export interface Definition {
   /**
    * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, another file of the project, such as
-   * `other.ts`, or a supplied one, such as `node_modules/pkg/index.d.ts`.
+   * `other.ts`, or a supplied one, such as `lib/check.ts` or `node_modules/pkg/index.d.ts`.
    */
   file: string;
   /** Whether that is the source itself, so that the offsets are into it. */
@@ -110,9 +110,9 @@ export interface TypeServiceOptions {
    * `moduleDetection` are set by the service and cannot be changed.
    */
   compilerOptions?: ts.CompilerOptions;
-  /** Ends in `.ts` or `.tsx`. */
+  /** Where the source is: a relative path ending in `.ts` or `.tsx`, such as `main.ts` or `examples/a.ts`. */
   fileName?: string;
-  /** Declaration files and `package.json` files of packages the source may import, by path, as for `addFile`. */
+  /** Files the source may import, by path, as for `addFile`. */
   files?: ReadonlyMap<string, string>;
   /**
    * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
@@ -139,9 +139,10 @@ export interface TypeService {
   /** Where the name at a position is defined; empty where there is none. */
   definition?(position: number): Definition[];
   /**
-   * Adds a file of a package, or replaces it: a declaration file or a `package.json`, at a path such as
-   * `node_modules/pkg/index.d.ts`. Imports are resolved among these as a bundler would; nothing is fetched. In a
-   * project, every file sees it.
+   * Adds a file the source may import, or replaces it, at a relative path such as `lib/check.ts` or
+   * `node_modules/pkg/index.d.ts`; the README says which paths are refused. Imports are resolved among these as a
+   * bundler would; nothing is fetched. In a project, every file sees it. While a file of the project is at that path,
+   * that file keeps its own text; once it is disposed of, importers see the supplied text.
    */
   addFile?(path: string, text: string): boolean | undefined;
   /**
@@ -153,11 +154,14 @@ export interface TypeService {
 }
 
 /**
- * Several source files that can import one another, as `./name`, under one language service. Disposing of a file's
+ * Several source files that can import one another, by relative path, under one language service. Disposing of a file's
  * service takes the file out of the project; disposing of the project ends them all.
  */
 export interface TypeProject {
-  /** Adds an empty file. The name ends in `.ts` or `.tsx` and is no other file's, whatever the case of its letters. */
+  /**
+   * Adds a file at a relative path ending in `.ts` or `.tsx`, which is no other file's, whatever the case of its
+   * letters. It is empty, or holds the text of the file supplied at that path.
+   */
   file(name: string): FullTypeService;
   /** As `TypeService.addFile`. Optional, for a project of your own. */
   addFile?(path: string, text: string): boolean | undefined;
@@ -183,15 +187,14 @@ export interface FullTypeService extends TypeService {
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
 const WORD_BEFORE = /#?[\p{ID_Continue}$\u200c\u200d]*$/u;
-const FILE_NAME = /^[^/\\]+\.tsx?$/;
+const SOURCE_NAME = /[^/]\.tsx?$/;
 // TypeScript also reads names such as a.d.css.ts as declarations.
 const DECLARATION_FILE = /\.d\.(?:.*\.)?ts$|\.d\.tsx$/i;
 const GLOBALS = 'globals.d.ts';
 
-const packagePath = (path: string) => {
-  const parts = path.split('/');
-  return parts[0] === 'node_modules' && parts.length > 1 && parts.every((part) => !['', '.', '..'].includes(part));
-};
+// Parts beginning with `~` are kept for the folders of services that share a registry, so that no other path holds one.
+const relativePath = (path: string) =>
+  !path.includes('\\') && path.split('/').every((part) => !['', '.', '..'].includes(part) && !part.startsWith('~'));
 
 /** The package a module specifier names, or undefined for a path or a package's own `#` name. */
 const packageOf = (specifier: string) => {
@@ -252,7 +255,9 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const own = registry ? `/~document${++services}` : '';
   const declarations = `${own}/${GLOBALS}`;
   // TypeScript treats names that differ only in case as one file on some systems.
-  const taken = new Set([GLOBALS, 'globals.ts', ...libs.keys()].map((name) => name.toLowerCase()));
+  const reserved = new Set([GLOBALS, ...libs.keys()].map((name) => name.toLowerCase()));
+  /** The project's own files, by their name in lower case. */
+  const opened = new Map<string, string>();
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
   if (globals !== undefined) files.set(declarations, globals);
   /** The version of each source file. Never reused: a name freed and taken again must not pass for the old text. */
@@ -283,15 +288,23 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     noEmit: true,
   };
 
-  /** The paths of supplied files, which are not roots: only an import brings one in. */
-  const supplied = new Set<string>();
+  /** The text of each supplied file. One is not a root, unless a file of the project is at its path. */
+  const supplied = new Map<string, string>();
+  /** The paths of the project's own files. */
+  const views = new Set<string>();
   /** Whether files have been added since the language service was made. */
   let added = false;
   const add = (path: string, text: string) => {
-    if (!packagePath(path)) throw new Error(`${caller}: "${path}" is not a path under node_modules/`);
+    const refused = (why: string) => new Error(`${caller}: cannot take a file at "${path}": ${why}`);
+    if (!relativePath(path)) throw refused('it is not a relative path');
+    if (reserved.has(path.toLowerCase())) throw refused('a library or the globals are there');
+    const open = opened.get(path.toLowerCase());
+    if (open !== undefined && open !== path) throw refused(`it differs only in case from "${open}"`);
     const full = `${own}/${path}`;
-    if (files.get(full) === text) return false;
-    supplied.add(full);
+    if (supplied.get(full) === text) return false;
+    supplied.set(full, text);
+    // The project's file there stands in for it until disposed of.
+    if (open !== undefined) return false;
     write(full, text);
     added = true;
     return true;
@@ -303,7 +316,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   );
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
-    getScriptFileNames: () => [...files.keys()].filter((name) => !supplied.has(name)),
+    getScriptFileNames: () => [...files.keys()].filter((name) => !supplied.has(name) || views.has(name)),
     getScriptVersion: (name) => versions.get(name) ?? shared.get(name) ?? '0',
     getScriptSnapshot: (name) => {
       const text = files.get(name);
@@ -352,7 +365,8 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     let disposed = false;
     /** Whether this file, or its whole project, has been disposed of. */
     const gone = () => disposed || ended;
-    write(main, '');
+    views.add(main);
+    write(main, supplied.get(main) ?? '');
     const source = () => files.get(main) ?? '';
     // A disposed file answers nothing: its name may belong to another by now.
     const inside = (position: number) =>
@@ -540,9 +554,12 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       dispose() {
         if (disposed) return;
         disposed = true;
+        views.delete(main);
+        opened.delete(name.toLowerCase());
+        const under = supplied.get(main);
+        if (under !== undefined) return write(main, under);
         files.delete(main);
         versions.delete(main);
-        taken.delete(name.toLowerCase());
       },
     };
   };
@@ -550,12 +567,23 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   return {
     file(name) {
       if (ended) throw new Error(`${caller}: the project was disposed`);
-      const stem = name.toLowerCase();
-      if (!FILE_NAME.test(name) || DECLARATION_FILE.test(name) || stem === GLOBALS || stem === 'globals.ts') {
-        throw new Error(`${caller}: fileName "${name}" must be a bare .ts or .tsx name of its own`);
+      const lower = name.toLowerCase();
+      const base = name.slice(name.lastIndexOf('/') + 1);
+      if (!relativePath(name) || !SOURCE_NAME.test(name) || DECLARATION_FILE.test(base)) {
+        throw new Error(
+          `${caller}: fileName "${name}" must be a relative .ts or .tsx path with no part beginning with ~, not a declaration file's`,
+        );
       }
-      if (taken.has(stem)) throw new Error(`${caller}: fileName "${name}" is taken`);
-      taken.add(stem);
+      // `globals.ts` would be read for `./globals` in place of the globals.
+      if (reserved.has(lower) || lower === 'globals.ts' || opened.has(lower)) {
+        throw new Error(`${caller}: fileName "${name}" is taken`);
+      }
+      const full = `${own}/${name}`;
+      const twin = [...supplied.keys()].find((path) => path !== full && path.toLowerCase() === full.toLowerCase());
+      if (twin !== undefined) {
+        throw new Error(`${caller}: fileName "${name}" differs only in case from "${twin.slice(own.length + 1)}"`);
+      }
+      opened.set(lower, name);
       return viewOf(name);
     },
     addFile(path, text) {

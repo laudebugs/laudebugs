@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `F1` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-project-files.md), D2, D4, D5, D9 |
 | Depends on | None |
 | ADRs | None |
 | Branch | `feat/f1-files-by-path` |
 | PR title | `feat(codemirror-ts): take files and sources at any relative path` |
 | Size | M (200-400) |
-| PR | — |
+| PR | #52 |
 
 ## Goal
 
@@ -35,16 +35,17 @@ A source can sit in a folder and import the project's own files, which the appli
 | `packages/codemirror-ts/src/serve.ts` | (change) a document that has received no source is not given an empty one (D5) |
 | `packages/codemirror-ts/src/client.ts` | (change) comments, and any check of names that assumes bare ones |
 | `packages/codemirror-ts/test/paths.test.ts` | (new) |
+| `packages/codemirror-ts/bench/check.mjs` | (change) the refused path |
 | `packages/codemirror-ts/README.md` | (change) what paths are accepted |
 | `.changeset/*.md` | (new) minor |
 
 ## Steps
 
-- [ ] Write the tests, and see them fail.
-- [ ] One function that says whether a path is acceptable; use it for supplied files and for documents.
-- [ ] A document over a supplied file: remember the supplied text apart from the held text; every document is a root, also at a supplied path, until disposed.
-- [ ] Strip the service's own folder from messages only where a path begins with it.
-- [ ] README and doc comments; changeset.
+- [x] Write the tests, and see them fail.
+- [x] One function that says whether a path is acceptable; use it for supplied files and for documents.
+- [x] A document over a supplied file: remember the supplied text apart from the held text; every document is a root, also at a supplied path, until disposed.
+- [x] Strip the service's own folder from messages only where a path begins with it.
+- [x] README and doc comments; changeset.
 
 ## Edge cases (must be covered)
 
@@ -92,9 +93,20 @@ None known.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described, with these choices:
+
+- When no source has arrived, the worker warms its first document on the text the service starts with, since it could not put that text back after a warm-up text. It writes nothing then: if that warm-up fails, the first question reports the failure.
+- Review: no part of a path may begin with `~`, not only the first (the edge-case table says first).
+- `globals.ts` stays refused as a document name and may be supplied as a file.
+- `addFile` refuses a path that differs only in case from an open document's.
+
+`make check`, `make test` and the browser checks (headless Chrome, 61 of 61) passed.

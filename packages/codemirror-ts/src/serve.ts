@@ -33,7 +33,8 @@ interface Document {
   /** Absent in a document of its own. */
   readonly grouped?: { group: Group; file: string };
   service?: TypeService;
-  source: string;
+  /** Absent until one arrives: till then the service's file keeps what it started with. */
+  source?: string;
   failure?: string;
   /** Files to add and imports to list, in the order asked: cheap, and the text's changing does not cancel them. */
   chores: Ask[];
@@ -52,7 +53,17 @@ const ABOUT_A_POSITION: readonly string[] = ['completions', 'hover', 'details', 
 // With an error check or queries waiting, this many questions are answered at most before it gets its turn.
 const QUESTIONS_BEFORE_A_CHECK = 4;
 
-const warm = (service: TypeService) => {
+const warm = (service: TypeService, source: string | undefined) => {
+  if (source === undefined) {
+    // Nothing is written to a service that has no source: its file may start with text that could not be put back.
+    // So a failure here is left for the first question to report; a service of the application's own may only be
+    // unable to answer before its first update.
+    try {
+      service.completions(0);
+      service.diagnostics();
+    } catch {}
+    return;
+  }
   service.update(WARM_UP);
   service.completions(WARM_UP.length);
   service.diagnostics();
@@ -77,7 +88,6 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
   const blank = (id: number, grouped?: Document['grouped']): Document => ({
     id,
     grouped,
-    source: '',
     chores: [],
     questions: [],
     checks: [],
@@ -252,8 +262,8 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     } else made = await create();
     if (gone()) return made.dispose();
     try {
-      if (first) warm(made);
-      made.update(document.source);
+      if (first) warm(made, document.source);
+      if (document.source !== undefined) made.update(document.source);
     } catch (error) {
       made.dispose();
       throw error;

@@ -45,8 +45,8 @@ export interface TypeClient {
   /** Where the name at a position is defined. Optional, for a client of your own. */
   definition?(position: number): Promise<Definition[]>;
   /**
-   * Adds a file of a package the source may import; see `TypeService.addFile`. Rejects a path outside
-   * `node_modules/`. In a group, every document sees it. Optional, for a client of your own.
+   * Adds a file the source may import; see `TypeService.addFile`. Rejects a path the service refuses, such as one that
+   * is not relative. In a group, every document sees it. Optional, for a client of your own.
    */
   addFile?(path: string, text: string): Promise<void>;
   /** The packages the source imports. Optional, for a client of your own. */
