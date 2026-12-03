@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `C1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts.md), D2, D3, D6 |
 | Depends on | P1 |
 | ADRs | None |
 | Branch | `feat/c1-codemirror-ts-service` |
 | PR title | `feat(codemirror-ts): add the in-memory TypeScript service` |
 | Size | M |
-| PR | — |
+| PR | [#13](https://github.com/laudebugs/laudebugs/pull/13) |
 
 ## Goal
 
@@ -37,9 +37,9 @@ Given TypeScript, the library files and a source string, return diagnostics, com
 
 ## Steps
 
-- [ ] Write the tests against the real TypeScript library files.
-- [ ] Implement the host over a `Map`, then the three queries.
-- [ ] Treat every source as a module, so top-level `await` type-checks.
+- [x] Write the tests against the real TypeScript library files.
+- [x] Implement the host over a `Map`, then the three queries.
+- [x] Treat every source as a module, so top-level `await` type-checks.
 
 ## Edge cases (must be covered)
 
@@ -80,9 +80,13 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Stays in `ongoing/` until npm's `alpha` tag is checked after the merge; then moved to `done/` with an Implementation Record
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Stays in `ongoing/` until npm's `alpha` tag is checked after the merge; then moved to `done/` with an Implementation Record
+
+## Implementation Record
+
+2026-12-02. Merged as [#13](https://github.com/laudebugs/laudebugs/pull/13) and published as `0.1.0-alpha.0` to the `alpha` tag, with provenance; installed from npm in a clean folder, it reported an error, offered completions and gave a hover type. Reviewed at high effort on Opus, with a writing review and a second round on Sonnet. Beyond the sketch: `Completions` has a `to`, and `createTypeService` takes `globals`. Not checked: use in a browser.
