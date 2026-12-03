@@ -1,6 +1,6 @@
 {
   "name": "@laudebugs/codemirror-ts",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0",
   "description": "TypeScript diagnostics, completions and hover types for CodeMirror, from files held in memory.",
   "type": "module",
   "exports": {
