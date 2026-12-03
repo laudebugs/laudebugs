@@ -35,6 +35,8 @@ interface Document {
   service?: TypeService;
   source: string;
   failure?: string;
+  /** Files to add and imports to list, in the order asked: cheap, and the text's changing does not cancel them. */
+  chores: Ask[];
   /** Questions about a position waiting to be answered. */
   questions: Ask[];
   /** Requests for an error check; they all receive the answer of one. */
@@ -74,6 +76,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     id,
     grouped,
     source: '',
+    chores: [],
     questions: [],
     checks: [],
     queries: [],
@@ -124,15 +127,18 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
 
   const schedule = () => {
     if (scheduled || disposed || failure !== undefined) return;
-    if (!waiting().some((document) => document.questions.length > 0 || background(document))) return;
+    if (!waiting().some((document) => document.chores.length + document.questions.length > 0 || background(document)))
+      return;
     scheduled = true;
     defer(work);
   };
 
   const refuse = (document: Document, reason: string) => {
-    for (const id of [...document.questions.map((question) => question.id), ...document.checks, ...document.queries]) {
+    const asked = [...document.chores, ...document.questions].map((question) => question.id);
+    for (const id of [...asked, ...document.checks, ...document.queries]) {
       send({ type: 'error', id, error: reason });
     }
+    document.chores = [];
     document.questions = [];
     document.checks = [];
     document.queries = [];
@@ -168,10 +174,30 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     }
   };
 
+  const chore = (document: Document, { id, question, file }: Ask) => {
+    const service = document.service as TypeService;
+    answer([id], () => {
+      if (question === 'imports') {
+        if (!service.imports) throw new Error('this service does not list imports');
+        return service.imports();
+      }
+      if (!service.addFile || !file) throw new Error('this service does not take files');
+      service.addFile(file.path, file.text);
+      // The document's own errors may be out of date too, not only its group's.
+      send({ type: 'stale', doc: document.id });
+      outdate(document);
+      return null;
+    });
+  };
+
   function work() {
     scheduled = false;
     if (disposed) return;
     const ready = waiting();
+    // Chores first, all of them: whatever else waits is to be answered with the files in place.
+    for (const document of ready) {
+      for (const asked of document.chores.splice(0)) chore(document, asked);
+    }
     const asking = ready.find((document) => document.questions.length > 0);
     const checking = ready.find(background);
     let served: Document | undefined;
@@ -283,7 +309,8 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
       (data.doc === undefined ? 'the page is older than its worker; reload it' : undefined) ??
       (document ? document.failure : `no document ${data.doc} is open`);
     if (reason !== undefined || !document) return send({ type: 'error', id: data.id, error: reason as string });
-    if (data.question === 'diagnostics') document.checks.push(data.id);
+    if (data.question === 'addFile' || data.question === 'imports') document.chores.push(data);
+    else if (data.question === 'diagnostics') document.checks.push(data.id);
     else if (data.question === 'queries') document.queries.push(data.id);
     else if (ABOUT_A_POSITION.includes(data.question)) document.questions.push(data);
     else return send({ type: 'error', id: data.id, error: `the worker does not know the question "${data.question}"` });

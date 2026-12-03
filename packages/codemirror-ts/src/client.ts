@@ -45,8 +45,16 @@ export interface TypeClient {
   /** Where the name at a position is defined. Optional, for a client of your own. */
   definition?(position: number): Promise<Definition[]>;
   /**
-   * Calls `listener` when a file this document may import changes, comes or goes, so that errors are worth asking for
-   * again. Returns how to stop. Only a document in a group hears of any. Optional, for a client of your own.
+   * Adds a file of a package the source may import; see `TypeService.addFile`. Rejects a path outside
+   * `node_modules/`. In a group, every document sees it. Optional, for a client of your own.
+   */
+  addFile?(path: string, text: string): Promise<void>;
+  /** The packages the source imports. Optional, for a client of your own. */
+  imports?(): Promise<string[]>;
+  /**
+   * Calls `listener` when something this document may import changes, comes or goes, so that errors are worth asking
+   * for again: a file added with `addFile`, or another document of its group. Returns how to stop. Optional, for a
+   * client of your own.
    */
   onStale?(listener: () => void): () => void;
   /**
@@ -62,6 +70,8 @@ export interface WorkerClient extends TypeClient {
   details(position: number, entry: CompletionName): Promise<Details | null>;
   signatureHelp(position: number): Promise<SignatureHelp | null>;
   definition(position: number): Promise<Definition[]>;
+  addFile(path: string, text: string): Promise<void>;
+  imports(): Promise<string[]>;
   onStale(listener: () => void): () => void;
   /**
    * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
@@ -131,6 +141,8 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       details: refuse,
       signatureHelp: refuse,
       definition: refuse,
+      addFile: refuse,
+      imports: refuse,
       onStale: () => () => {},
       open: () => refusedClient(reason),
       dispose() {},
@@ -218,7 +230,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     document: Document,
     question: Q,
     position = 0,
-    about: { entry?: CompletionName; autoImport?: boolean } = {},
+    about: Pick<Extract<ToWorker, { type: 'ask' }>, 'entry' | 'autoImport' | 'file'> = {},
   ): Promise<Results[Q]> => {
     if (document.failure) return Promise.reject(document.failure);
     const id = ++nextId;
@@ -283,6 +295,8 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     details: (position, entry) => ask(document, 'details', position, { entry }),
     signatureHelp: (position) => ask(document, 'signatureHelp', position),
     definition: (position) => ask(document, 'definition', position),
+    addFile: (path, text) => ask(document, 'addFile', 0, { file: { path, text } }).then(() => {}),
+    imports: () => ask(document, 'imports'),
     onStale(listener) {
       document.listeners.add(listener);
       return () => void document.listeners.delete(listener);

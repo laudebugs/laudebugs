@@ -12,6 +12,7 @@ export {
   type Definition,
   type Details,
   type Diagnostic,
+  type FullTypeProject,
   type FullTypeService,
   type Hover,
   type Query,

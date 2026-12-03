@@ -628,6 +628,25 @@ async function run(browser, url) {
     check('and one undo takes both out', (await source()) === typed, await source());
   }
 
+  await loadDemo(browser, url);
+  {
+    await evaluate(
+      `view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "import { price } from 'shop';\\nconst total: number = price;\\n" } })`,
+    );
+    const underlined = () => evaluate("view.dom.querySelectorAll('.cm-lintRange-error').length");
+    const wrong = await until(async () => (await underlined()) === 1, 5000);
+    const wanted = await evaluate('client.imports()');
+    check('an import without types is one error, and is listed', !!wrong && wanted.join() === 'shop', {
+      underlined: await underlined(),
+      wanted,
+    });
+    await evaluate(`client.addFile('node_modules/shop/index.d.ts', 'export declare const price: number;')`);
+    const gone = await until(async () => (await underlined()) === 0, 5000);
+    check('the error goes once its types are supplied, with nothing typed', !!gone, await underlined());
+    const refused = await evaluate("client.addFile('shop.d.ts', '').then(() => 'added', (error) => error.message)");
+    check('a file outside node_modules is refused', /node_modules/.test(refused), refused);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

@@ -171,9 +171,28 @@ With `typescript(client, { autoImport: true })`, suggestions also include what t
 
 Without a worker, `createTypeProject(options).file('prices.ts')` returns a service for that file; disposing of it removes the file.
 
+## Types of packages
+
+An import of a package is an error until the service has the package's types. Nothing is fetched: your application supplies the files, each at a path under `node_modules/`, as declaration files and `package.json` files.
+
+```ts
+// With the worker's service, from the start
+createTypeService({
+  ts,
+  libs,
+  files: new Map([['node_modules/shop/index.d.ts', 'export declare const price: number;']]),
+});
+
+// Or later, from the page
+const wanted = await client.imports(); // such as ['shop']
+for (const name of wanted) await client.addFile(`node_modules/${name}/index.d.ts`, await typesOf(name));
+```
+
+Here `typesOf` is yours. Editors check again after `errorDelayMs` once a file is added; without CodeMirror, `client.onStale` says when. Imports resolve as a bundler resolves them, reading a package's `package.json` and falling back to `@types`. A file added to one document serves that document, or its whole group. If you set `compilerOptions.module` to something other than ES modules or `Preserve`, set `moduleResolution` to suit.
+
 ## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `details`, `signatureHelp`, `definition`, `hover`, `queries`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `details`, `signatureHelp`, `definition`, `hover`, `queries`, `addFile`, `imports`, `onStale`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
