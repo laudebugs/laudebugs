@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `5346ad2`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [adopt-scaffold](adopt-scaffold.md), [publishing](publishing.md)
-- **Todos:** [C1](../todos/done/C1-codemirror-ts-service.md), [C2](../todos/done/C2-codemirror-ts-worker.md), [C3](../todos/ready/C3-codemirror-ts-extensions.md)
+- **Todos:** [C1](../todos/done/C1-codemirror-ts-service.md), [C2](../todos/done/C2-codemirror-ts-worker.md), [C3](../todos/ongoing/C3-codemirror-ts-extensions.md)
 
 ## 1. Goal
 
@@ -42,7 +42,7 @@ Read on 2026-12-02.
 |---|---|---|
 | [C1](../todos/done/C1-codemirror-ts-service.md) | The service and the library helper | P1 |
 | [C2](../todos/done/C2-codemirror-ts-worker.md) | The worker protocol and client | C1 |
-| [C3](../todos/ready/C3-codemirror-ts-extensions.md) | The CodeMirror extensions and a browser check | C2 |
+| [C3](../todos/ongoing/C3-codemirror-ts-extensions.md) | The CodeMirror extensions and a browser check | C2 |
 
 ## 6. Risks and open questions
 

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `C3` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [plan](../../plans/codemirror-ts.md), D4, D5 |
 | Depends on | C2 |
 | ADRs | None |
