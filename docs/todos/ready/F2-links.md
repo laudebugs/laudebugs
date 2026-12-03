@@ -4,7 +4,7 @@
 |---|---|
 | ID | `F2` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-project-files.md), D3, D8 |
+| Plan | [plan](../../plans/codemirror-ts-project-files.md), D3, D9 |
 | Depends on | F1 |
 | ADRs | None |
 | Branch | `feat/f2-links` |
@@ -23,7 +23,7 @@ Packages reached through links, as pnpm lays them out, resolve, and resolve thei
 
 ## Scope
 
-**In scope:** the `links` option and the host's `realpath`.
+**In scope:** the `links` option, the host's `realpath`, and forcing `preserveSymlinks` off.
 
 **Out of scope:** adding links after the service is made.
 
@@ -31,7 +31,7 @@ Packages reached through links, as pnpm lays them out, resolve, and resolve thei
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/src/service.ts` | (change) `links`; the host resolves them in `realpath`, `fileExists`, `readFile` and snapshots |
+| `packages/codemirror-ts/src/service.ts` | (change) `links`; the host resolves them in `realpath`, `fileExists`, `readFile`, snapshots and versions |
 | `packages/codemirror-ts/test/links.test.ts` | (new) |
 | `packages/codemirror-ts/README.md` | (change) |
 | `.changeset/*.md` | (new) minor |
@@ -49,11 +49,15 @@ Packages reached through links, as pnpm lays them out, resolve, and resolve thei
 | A package linked into `node_modules`, importing a dependency only its real folder can see | Resolves |
 | A folder link, and a file link | Both resolve |
 | A link under a linked folder | The longest match wins |
+| A folder link whose `package.json` is supplied only at the linked path | The package resolves |
+| A file supplied only at a path under a link | Read there |
+| A linked path with no `node_modules` part | Refused |
+| `preserveSymlinks: true` in `compilerOptions` | Has no effect |
 | A link to a link | Followed |
-| Links in a circle, or one into itself | Refused when the service is made |
+| Links in a circle, one into itself, or `a -> b` with `b/x -> a/x/y` | Refused when the service is made |
 | A link or target that is not a D2 path | Refused |
 | A link to nothing supplied | The import is unresolved; no error is thrown |
-| A file added later at a real path | Found through the link |
+| A file added, then changed, at a real path | Found through the link, and the change seen |
 | A document path under a link | Refused |
 | Go to definition through a link | Names the real path |
 | With a shared registry | Works |

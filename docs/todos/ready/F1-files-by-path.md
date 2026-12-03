@@ -4,7 +4,7 @@
 |---|---|
 | ID | `F1` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-project-files.md), D2, D4, D8 |
+| Plan | [plan](../../plans/codemirror-ts-project-files.md), D2, D4, D5, D9 |
 | Depends on | None |
 | ADRs | None |
 | Branch | `feat/f1-files-by-path` |
@@ -32,7 +32,8 @@ A source can sit in a folder and import the project's own files, which the appli
 | File | Change |
 |---|---|
 | `packages/codemirror-ts/src/service.ts` | (change) the path rule of D2 for `files`, `addFile`, `fileName` and `file()`; overlay of D4; doc comments |
-| `packages/codemirror-ts/src/client.ts, serve.ts` | (change) comments, and any check of names that assumes bare ones |
+| `packages/codemirror-ts/src/serve.ts` | (change) a document that has received no source is not given an empty one (D5) |
+| `packages/codemirror-ts/src/client.ts` | (change) comments, and any check of names that assumes bare ones |
 | `packages/codemirror-ts/test/paths.test.ts` | (new) |
 | `packages/codemirror-ts/README.md` | (change) what paths are accepted |
 | `.changeset/*.md` | (new) minor |
@@ -41,7 +42,8 @@ A source can sit in a folder and import the project's own files, which the appli
 
 - [ ] Write the tests, and see them fail.
 - [ ] One function that says whether a path is acceptable; use it for supplied files and for documents.
-- [ ] Overlay: remember supplied text apart from the held text while a document has the path.
+- [ ] A document over a supplied file: remember the supplied text apart from the held text; every document is a root, also at a supplied path, until disposed.
+- [ ] Strip the service's own folder from messages only where a path begins with it.
 - [ ] README and doc comments; changeset.
 
 ## Edge cases (must be covered)
@@ -52,14 +54,18 @@ A source can sit in a folder and import the project's own files, which the appli
 | `../shared/x` from a document in a folder | Resolves |
 | A `.json` file with `resolveJsonModule` | Resolves |
 | Paths `/a.ts`, `a/../b.ts`, `./a.ts`, `a//b.ts`, `a\\b.ts`, empty | Refused, saying why |
-| A path equal to a library or `globals.d.ts` | Refused |
+| A path equal to a library or `globals.d.ts`, or whose first part begins with `~` | Refused |
+| Supplied paths differing only in case | Both held |
+| A document differing only in case from a supplied file | Refused |
+| A document over a supplied file that nothing imports | Its errors are reported |
 | Two documents at one path, or at paths differing only in case | The second is refused |
-| A document at a supplied path, before any update | Holds the supplied text |
+| A document at a supplied path, before any update, directly and through `serve` | Holds the supplied text |
 | That document edited, then another file importing it | Sees the edit |
 | `addFile` to that path while open, then dispose | The newer supplied text is what returns |
 | A document at a supplied path disposed | Importers see the supplied text again |
 | The same through `serve` and `connect`, with a group name for a path | Works |
 | The same with a shared registry | Works; no service sees another's files |
+| `imports()` in a source with path imports | Lists only packages |
 
 ## Acceptance criteria
 
@@ -82,7 +88,7 @@ README, doc comments.
 
 ## Risks and open questions
 
-`imports()` must still report only packages.
+None known.
 
 ## Definition of done
 

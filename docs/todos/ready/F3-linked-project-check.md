@@ -4,12 +4,12 @@
 |---|---|
 | ID | `F3` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-project-files.md), D5, D6, D7 |
+| Plan | [plan](../../plans/codemirror-ts-project-files.md), D6, D7, D8 |
 | Depends on | F2 |
 | ADRs | None |
 | Branch | `docs/f3-linked-project-check` |
 | PR title | `docs(codemirror-ts): guide for projects with folders and links` |
-| Size | S (under 200 changed lines) |
+| Size | M (200-400) |
 | PR | — |
 
 ## Goal
@@ -22,7 +22,7 @@ Someone with a project like buildanagent's can set the service up from the READM
 
 ## Scope
 
-**In scope:** README section, a browser check with a folder and a link, a recorded run on a buildanagent types pack with its time in a browser.
+**In scope:** README section, a browser check with a folder and a link, a throwaway adapter in a scratch folder in place of buildanagent's `type-service.ts`, and a recorded run of a buildanagent types pack with its time in a browser.
 
 **Out of scope:** changes to buildanagent.
 
@@ -38,7 +38,7 @@ Someone with a project like buildanagent's can set the service up from the READM
 ## Steps
 
 - [ ] Add the browser check.
-- [ ] Build a types pack from a local buildanagent checkout without changing it, and run its examples through `createTypeProject`.
+- [ ] Build a types pack from a local buildanagent checkout without changing it. Write the adapter, and open every `.ts` source that is not a declaration as a document of one `createTypeProject`.
 - [ ] Serve that pack to a worker in headless Chrome; record time to ready, to the first error check and the worker's memory.
 - [ ] Write the README section, run its code, write the research note.
 
@@ -46,13 +46,14 @@ Someone with a project like buildanagent's can set the service up from the READM
 
 | Input | Expected |
 |---|---|
-| Every example in the pack | No diagnostics through the published API |
+| Every non-declaration source of the pack | No diagnostics in total, through the published API |
+| The same with no `links` | Diagnostics |
 | An introduced type error in one example | Reported |
-| Two examples open in one group | Shared files are parsed once |
+| A second example opened in the group | Its first check takes a small part of the first one's time; both times recorded |
 
 ## Acceptance criteria
 
-The examples of the pack have no diagnostics. The research note records commit, counts, times and what was not checked.
+The pack's sources have no diagnostics. The research note records commit, counts, times, the adapter's size and what it still has to do, and what was not checked.
 
 ## Tests
 

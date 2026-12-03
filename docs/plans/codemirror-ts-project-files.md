@@ -9,7 +9,7 @@
 
 ## 1. Goal
 
-An application can type-check a source that imports its own project's files from folders and resolves packages through links such as pnpm's, with the package's service. We know it works when a types pack built by [buildanagent](https://github.com/laudebugs/buildanagent), whose custom service the issue wants to delete, gives no diagnostics for its examples through `createTypeProject`.
+An application can type-check a source that imports its own project's files from folders and resolves packages through links such as pnpm's, with the package's service. [buildanagent](https://github.com/laudebugs/buildanagent)'s custom service, which the issue wants to delete, then becomes a small adapter. We know it works when every TypeScript source in a types pack built from buildanagent, opened as a document of one `createTypeProject`, has no diagnostics.
 
 ## 2. What the system does today
 
@@ -20,47 +20,55 @@ As of 2026-12-03, in `packages/codemirror-ts/src/service.ts`:
 - The language service host has `fileExists` and `readFile` over the held files, and no `realpath`.
 - `compilerOptions.types` is forced to `[]`.
 
-Observed with the published 0.11.0 on 2026-12-03: `import "./lib/check.ts"` is unresolved; `fileName: "examples/a.ts"` is refused; `compilerOptions: { types: ["node"] }` has no effect; `globals: '/// <reference types="node" />'` does bring in a supplied `@types/node`.
+Observed with the published 0.11.0 on 2026-12-03: `import "./lib/check.ts"` is unresolved; `fileName: "examples/a.ts"` is refused; `compilerOptions: { types: ["node"] }` has no effect; `globals: '/// <reference types="node" />'` does bring in a `@types/node` supplied at `node_modules/@types/node`.
 
 ### What buildanagent holds
 
-Its types pack ([source-pack.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/source-pack.ts)) is file text by absolute virtual path, a map from each linked path to its real path, and compiler options. Built on 2026-12-03 from a local checkout at `cd472f0f` for 7 of the examples in `packages/harness/examples`: 594 files, 6.6 million characters, 71 library files, 2 JSON files besides `package.json`, and 31 links, each from a file to a file. The options set `allowImportingTsExtensions`, `resolveJsonModule`, `customConditions`, `typeRoots` and `types: ["node"]`.
+Its types pack ([source-pack.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/source-pack.ts)) is file text by absolute virtual path, a map from each linked path to its real path, and compiler options. Built on 2026-12-03 from a local checkout at `cd472f0f` for 7 examples of `packages/harness/examples`: 594 files, 6.6 million characters, 71 library files, 2 JSON files besides `package.json`, and 31 links. Most link a file to a file; the links of `@buildanagent/agent-safety` and `@types/node` are of folders, and those packages' `package.json` files are held only at the linked path. The options set `allowImportingTsExtensions`, `resolveJsonModule`, `customConditions`, `typeRoots` and `types: ["node"]`.
 
-A throwaway script gave TypeScript 6.0.3 that pack through a host shaped as D1 to D5 describe (libraries as roots, `noLib`, `types: []`):
+Throwaway scripts gave TypeScript 6.0.3 that pack through a host shaped as below (libraries as roots, `noLib`, `types: []`, `globals` referencing `@types/node` by its real path), with all 226 of its TypeScript sources that are not declarations as roots:
 
-| Host | Errors in the 7 examples |
+| Host | Diagnostics in those sources |
 |---|---|
-| Links followed | 0 |
-| Links followed, `globals` referencing `@types/node` | 0 |
-| Links ignored | 11 |
+| A supplied file used where one is asked for, otherwise links followed | 0 |
+| Every path under a link redirected to its target | 8 |
+| Links ignored | 279 |
+
+The 7 examples alone showed no diagnostics even with a package lost, so they cannot tell a working setup from a broken one.
 
 ## 3. What others do
 
-- `@typescript/vfs`, which buildanagent uses, gives a `System` whose `realpath`, `fileExists` and `readFile` the application can replace ([ts-worker.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/editor/ts-worker.ts), read 2026-12-03).
-- TypeScript asks its host's `realpath` for a resolved file under `node_modules` unless `preserveSymlinks` is set, and then reads the real path (observed in the script above).
+- `@typescript/vfs`, which buildanagent uses, gives a `System` whose `realpath`, `fileExists` and `readFile` the application can replace. buildanagent's tries the path asked for, then the real one ([ts-worker.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/editor/ts-worker.ts), read 2026-12-03).
+- TypeScript asks its host's `realpath` for modules it resolves under `node_modules`, not for relative imports elsewhere, and not when `preserveSymlinks` is set (observed in prototypes, 2026-12-03).
 
 ## 4. Decisions
 
-- **D1. Files by path, not a file system from the application.** The issue offers both. A pack is already a map of files and links; with files, the service knows when anything changes, so its caches and a shared registry stay right. With the application's `readFile` it would not (opinion).
-- **D2. A path is relative**, with `/` between parts: no empty part, `.`, `..`, backslash or leading `/`. `files` and `addFile` take any such path, whatever its extension. A path may not be that of a library or of the globals.
-- **D3. `links`**, an option of `createTypeService` and `createTypeProject`, maps a path to the real path it stands for. It covers that path and everything under it, so a linked folder needs one entry; the longest match wins, and a result is followed again. Links that lead in a circle are refused when the service is made. The real path is the one `files` holds, and the one diagnostics and definitions name.
-- **D4. Sources in folders.** `fileName` and `file()` take a D2 path ending in `.ts` or `.tsx` that is not a declaration file and not under a link. Documents import each other as TypeScript resolves paths. A document may take the path of a supplied file: it starts with that text, its own text then stands in for it, to other files too, and disposing of it puts the supplied text back. An `addFile` for that path meanwhile changes only what will be put back.
-- **D5. Ambient types need no new option.** `compilerOptions.types` stays forced; `globals` brings declarations in with `/// <reference types="…" />` or `/// <reference path="…" />`. The README says so.
-- **D6. Documents that should share parsed files go in one group.** A project parses each file once. Services apart do not share supplied files, even with one registry, and this plan does not change that.
-- **D7. Choosing which completions to show stays the application's.** It can wrap the service its project returns.
-- **D8. Everything is additive.** The worker's messages do not change, so the protocol number stays at 9. Each todo that changes the package carries a `minor` changeset, so merging it publishes a release.
+- **D1. Files by path, not a file system from the application.** The issue offers both. A pack is already a map of files and links, and with files the service knows when anything changes (opinion: the simpler way to keep its caches right).
+- **D2. A path is relative**, with `/` between parts: no empty part, `.`, `..`, backslash or leading `/`, and no first part beginning with `~`, which the service keeps for itself. `files` and `addFile` take any such path, whatever its extension, except a library's or the globals'. Supplied paths are told apart by case.
+- **D3. `links`**, an option of `createTypeService` and `createTypeProject`, maps a linked path to its target.
+  - A linked path has a `node_modules` part, because only there does TypeScript ask for the real path; elsewhere one file would be loaded twice. `preserveSymlinks` is forced off for the same reason.
+  - A link covers its path and everything under it. Where links overlap, the longest path wins, and the path it leads to is looked up in the links again.
+  - A file supplied at the path asked for is used, even under a link. Only where there is none are links followed, for reading, existence and versions.
+  - The real path of a path is where its links lead; where nothing is supplied there but something is at the path itself, it is the path itself.
+  - A link whose target leads back through the same link is refused when the service is made, and following stops after a fixed number of steps in any case.
+- **D4. Sources in folders.** `fileName` and `file()` take a D2 path ending in `.ts` or `.tsx` that is not a declaration file and not under a link. Documents import each other as TypeScript resolves paths. A document's path may not differ only in case from a library, the globals, another document or a supplied file.
+- **D5. A document over a supplied file.** A document may take the path of a supplied file. It starts with the supplied text and is a root. Its edits are what other files see, and disposing of it puts the supplied text back. An `addFile` for that path meanwhile changes only what will be put back. Through `serve`, a document that has received no source yet is not emptied.
+- **D6. Ambient types need no new option.** `compilerOptions.types` stays forced to `[]`; `globals` brings declarations in with `/// <reference types="…" />`, for types at `node_modules/@types`, or `/// <reference path="…" />` naming the real path, for types elsewhere. The README says so.
+- **D7. Documents that should share parsed files go in one group.** A project parses each file once. Services apart do not share supplied files, even with one registry, and this plan does not change that.
+- **D8. Choosing which completions to show stays the application's.** It can wrap the service its project returns.
+- **D9. Everything is additive.** The worker's messages do not change, so the protocol number stays at 9. F1 and F2 each carry a `minor` changeset, so merging each publishes a release.
 
 ## 5. Order of work
 
 | Todo | What | Depends on |
 |---|---|---|
-| F1 | Files by path; sources in folders (D2, D4) | none |
+| F1 | Files by path; sources in folders (D2, D4, D5) | none |
 | F2 | Links (D3) | F1 |
-| F3 | The guide, a check with linked folders in a real browser, and the buildanagent pack (D5 to D7) | F2 |
+| F3 | The guide, a check with linked folders in a real browser, and the buildanagent pack through an adapter (D6 to D8) | F2 |
 
 ## 6. Risks and open questions
 
 - Compiler options that hold paths, such as `paths` or `typeRoots`, are not rewritten. With a shared registry each service keeps its files in a folder of its own, so an absolute path in an option would miss. `typeRoots` does nothing while `types` is empty.
-- A pack of this size has not been timed in a browser. F3 measures it.
+- Checking all of the pack's sources took about 6 s and 295 MB of heap in Node (the plan review's measurement). A browser has not been timed; F3 does that.
 - Documents of one group are checked again when any of them changes, whether or not they import it.
-- Deleting buildanagent's `type-service.ts` is a change to that repository, outside this plan.
+- An adapter is still needed in buildanagent: relative paths, the libraries passed as `libs`, the options the package forces dropped, the `globals` reference, its completion filter, and one group for a page's examples. Changing buildanagent is outside this plan.
