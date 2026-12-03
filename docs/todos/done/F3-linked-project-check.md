@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `F3` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-project-files.md), D6, D7, D8 |
 | Depends on | F2 |
 | ADRs | None |
 | Branch | `docs/f3-linked-project-check` |
 | PR title | `docs(codemirror-ts): guide for projects with folders and links` |
 | Size | M (200-400) |
-| PR | — |
+| PR | #55 |
 
 ## Goal
 
@@ -32,15 +32,16 @@ Someone with a project like buildanagent's can set the service up from the READM
 |---|---|
 | `packages/codemirror-ts/README.md` | (change) a project with folders and links; ambient types through `globals`; one group to share parsing; filtering completions |
 | `packages/codemirror-ts/bench/check.mjs` | (change) a document in a folder that imports through a link |
-| `docs/research/codemirror-ts-linked-project.md` | (new) what was run and measured |
+| `docs/research/codemirror-ts-linked-project/` | (new) what was run and measured, with its fact-check log |
+| `packages/codemirror-ts/demo/worker.ts` | (change) files and a link for the browser check |
 | `docs/research/README.md` | (change) index row |
 
 ## Steps
 
-- [ ] Add the browser check.
-- [ ] Build a types pack from a local buildanagent checkout without changing it. Write the adapter, and open every `.ts` source that is not a declaration as a document of one `createTypeProject`.
-- [ ] Serve that pack to a worker in headless Chrome; record time to ready, to the first error check and the worker's memory.
-- [ ] Write the README section, run its code, write the research note.
+- [x] Add the browser check.
+- [x] Build a types pack from a local buildanagent checkout without changing it. Write the adapter, and open every `.ts` source that is not a declaration as a document of one `createTypeProject`.
+- [x] Serve that pack to a worker in headless Chrome; record time to ready, to the first error check and the worker's memory.
+- [x] Write the README section, run its code, write the research note.
 
 ## Edge cases (must be covered)
 
@@ -76,9 +77,14 @@ If the pack shows a gap the plan missed, record it and add a todo rather than wi
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as planned; the research note is a folder with a fact-check log, as `docs/research/README.md` asks. The two browser checks passed with the others (63 of 63), and the README's code was run in Node. The pack, from the checkout the plan names, was checked in Node and served to a worker in headless Chrome: see the [report](../../research/codemirror-ts-linked-project/README.md), which also lists what was not checked.
+

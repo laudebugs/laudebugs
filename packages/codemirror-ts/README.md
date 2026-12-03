@@ -213,6 +213,53 @@ service.diagnostics(); // []
 - A linked package finds its own dependencies from its real folder, and `definition` returns real paths.
 - A document cannot be under a link. `createTypeService` and `createTypeProject` throw for a link that leads back to itself, starts a chain of more than 40 links, or ends at a library or `globals.d.ts`.
 
+## A whole project
+
+To type-check the sources of a repository, such as examples that import its own packages, supply its files at their paths with its links, and open each source in one project.
+
+**Ambient types.** `compilerOptions.types` is always empty, so bring declarations such as Node's in through `globals`. Write `/// <reference types="node" />` for types supplied at `node_modules/@types/node`, and `/// <reference path="…" />` with the real path for types anywhere else:
+
+```ts
+const types = 'repo/node_modules/@types/node/index.d.ts';
+const project = createTypeProject({
+  ts,
+  libs,
+  files: new Map([
+    [types, 'declare const process: { env: Record<string, string | undefined> };'],
+    ['repo/examples/a.ts', 'export const home = process.env.HOME;'],
+  ]),
+  globals: `/// <reference path="${types}" />`,
+});
+project.file('repo/examples/a.ts').diagnostics(); // []
+```
+
+**One project.** A project parses each supplied file once. Services apart each parse their own, even with one registry. Where your page opens each source as the only document of its own group, `createProject` can still give them all one project:
+
+```ts
+const shared = createTypeProject(await options()); // `options` is your function, as above
+
+serve(self, async () => createTypeService(await options()), {
+  createProject: (group) => {
+    const view = shared.file(group); // the page names each group by its source's path
+    return { file: () => view, dispose: () => view.dispose() };
+  },
+});
+```
+
+Their editors are then not told when another of them changes; open them into one group if they import each other.
+
+**Fewer suggestions.** To choose what is offered, wrap the service. TypeScript sorts what the code declares, and the members of a value, before `'15'`:
+
+```ts
+const near = (view: TypeService): TypeService => ({
+  ...view,
+  completions(position, options) {
+    const found = view.completions(position, options);
+    return { ...found, items: found.items.filter((item) => item.sortText < '15') };
+  },
+});
+```
+
 ## Types of packages
 
 An import of a package is an error until the service has the package's types. Nothing is fetched: your application supplies the files, as declaration files and `package.json` files at paths under `node_modules/`.

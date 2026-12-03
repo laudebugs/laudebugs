@@ -15,6 +15,13 @@ const options = async () => ({
   globals: 'declare const console: { log(...data: unknown[]): void };',
 });
 
+// A project's files in folders, and a package reached through a link, for the groups to import.
+const files = new Map([
+  ['examples/lib/sum.ts', 'export const sum = (a: number, b: number) => a + b;'],
+  ['store/shop/index.d.ts', 'export declare const price: number;'],
+]);
+const links = new Map([['node_modules/shop', 'store/shop']]);
+
 serve(self, async () => createTypeService(await options()), {
-  createProject: async () => createTypeProject(await options()),
+  createProject: async () => createTypeProject({ ...(await options()), files, links }),
 });

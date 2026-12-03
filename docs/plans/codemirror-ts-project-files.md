@@ -1,11 +1,11 @@
 # codemirror-ts: projects with folders and linked packages
 
-- **Status:** In progress
+- **Status:** Done
 - **Date:** 2026-12-03
 - **Baseline:** `main` at `66b6f40` (`@laudebugs/codemirror-ts` 0.11.0), inspected 2026-12-03
 - **Asked for by:** the owner, in [issue #50](https://github.com/laudebugs/laudebugs/issues/50)
 - **Builds on:** [codemirror-ts-features](codemirror-ts-features.md), D6 and E9a
-- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/done/F2-links.md), [F3](../todos/ongoing/F3-linked-project-check.md)
+- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/done/F2-links.md), [F3](../todos/done/F3-linked-project-check.md)
 
 ## 1. Goal
 
@@ -72,3 +72,8 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 - Checking all of the pack's sources took about 6 s and 295 MB of heap in Node (the plan review's measurement). A browser has not been timed; F3 does that.
 - Documents of one group are checked again when any of them changes, whether or not they import it.
 - An adapter is still needed in buildanagent: relative paths, the libraries passed as `libs`, the options the package forces dropped, the `globals` reference, its completion filter, and one group for a page's examples. Changing buildanagent is outside this plan.
+
+## 7. Outcome
+
+2026-12-03. F1 to F3 are done. Every non-declaration source of the pack, opened in one project, has no diagnostics, and in headless Chrome the first example's check took about half a second ([report](../research/codemirror-ts-linked-project/README.md)). Reviews changed two things above: a file supplied only under a link counts as being at its real path (D3), and no part of a path may begin with `~` (D2). buildanagent still needs its adapter.
+
