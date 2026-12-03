@@ -37,11 +37,18 @@ Conventional Commits: `type(scope): summary`. Summary is imperative, lowercase, 
 
 ## Review
 
-1. `/code-review high <PR#>` without `--comment`, so findings stay out of PR comments.
-2. Fix findings in new commits; each message lists the findings it fixes. A regression test for a finding should fail on the pre-fix code.
-3. More than 6 confirmed findings: run a second, lower-effort review. A finding shown false does not count.
-4. Prose changes: `/writing-review` after the code is final. If a prose fix changed code, run one more low review, then stop; further findings go in the PR description as follow-ups.
-5. Reviewer order: correctness and safety, API surface, boundaries, tests, then docs and style. Leave to tools what a tool can enforce.
+1. A PR that changes code gets a code review: `/code-review <effort> <PR#>` without `--comment`, so findings stay out of PR comments. Where that cannot run on the model below, use a subagent with that `model` and `effort`.
+
+   | PR | Model | Effort |
+   |---|---|---|
+   | Small: under 200 changed lines, not counting lockfiles | Sonnet | medium |
+   | Larger | Opus | high |
+
+2. Every PR with prose gets `/writing-review`.
+3. Fix findings in new commits; each message lists the findings it fixes. A regression test for a finding should fail on the pre-fix code. A finding shown false needs no fix; say why.
+4. Code changed after a review, the fixes included, gets one more review before merging: of the new commits, sized by them with the table, with `/writing-review` of any prose they changed.
+5. Fixes for that second review's findings are not reviewed again; list anything left unfixed in the PR description. Code added for any other reason is always reviewed.
+6. Reviewer order: correctness and safety, API surface, boundaries, tests, then docs and style. Leave to tools what a tool can enforce.
 
 ## Squash-merge with an explicit body
 
