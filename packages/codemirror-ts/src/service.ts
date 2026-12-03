@@ -57,6 +57,16 @@ export interface Query {
   text: string;
 }
 
+/** The signatures of the call around a position. */
+export interface SignatureHelp {
+  /** Each on one line, such as `pad(text: string, width: number): string`. */
+  signatures: string[];
+  /** The one that fits what is typed. */
+  active: number;
+  /** The parameter being typed, as offsets into the active signature. */
+  parameter: { from: number; to: number } | null;
+}
+
 export interface TypeServiceOptions {
   /** The TypeScript module, so the application chooses the version and how it is loaded. */
   ts: typeof ts;
@@ -88,6 +98,11 @@ export interface TypeService {
   queries?(): Query[];
   /** More about one of the completions at a position, or null if there is none of that name. */
   details?(position: number, entry: CompletionName): Details | null;
+  /**
+   * The call whose arguments surround a position, or null outside one, and in the `{ }` body of a function passed as
+   * an argument.
+   */
+  signatureHelp?(position: number): SignatureHelp | null;
   dispose(): void;
 }
 
@@ -95,6 +110,7 @@ export interface TypeService {
 export interface FullTypeService extends TypeService {
   queries(): Query[];
   details(position: number, entry: CompletionName): Details | null;
+  signatureHelp(position: number): SignatureHelp | null;
 }
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
@@ -124,6 +140,12 @@ const versionOf = (registry: ts.DocumentRegistry, text: string) => {
 const QUERY = /^([ \t]*)\/\/[ \t]*\^\?/gm;
 const COMMENT_LINE = /^[ \t]*\/\//;
 const LONGEST_ANSWER = 200;
+// Not one pattern over the whole text: whitespace without a newline would make it backtrack for seconds.
+const oneLine = (text: string) =>
+  text
+    .split('\n')
+    .map((line, i) => (i === 0 ? line.trimEnd() : line.trim()))
+    .join(' ');
 // Far longer than any name; searching the whole text before the position grows quadratically on long runs.
 const LONGEST_WORD = 512;
 
@@ -287,12 +309,7 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
         if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
         const info = service.getQuickInfoAtPosition(main, above + column);
         if (!info) continue;
-        // Not one pattern over the whole text: whitespace without a newline would make it backtrack for seconds.
-        const answer = compiler
-          .displayPartsToString(info.displayParts)
-          .split('\n')
-          .map((line) => line.trim())
-          .join(' ');
+        const answer = oneLine(compiler.displayPartsToString(info.displayParts));
         found.push({
           at: lineEnd(slashes),
           text: answer.length > LONGEST_ANSWER ? `${answer.slice(0, LONGEST_ANSWER - 1)}…` : answer,
@@ -318,6 +335,29 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
         documentation: compiler.displayPartsToString(found.documentation),
         tags: (found.tags ?? []).map(({ name, text }) => ({ name, text: compiler.displayPartsToString(text) })),
       };
+    },
+
+    signatureHelp(position) {
+      if (!inside(position)) return null;
+      // Without a reason for asking, TypeScript stops at the body of a function passed as an argument.
+      const found = service.getSignatureHelpItems(main, position, undefined);
+      if (!found || found.items.length === 0) return null;
+      const written = (parts: ts.SymbolDisplayPart[]) => oneLine(compiler.displayPartsToString(parts));
+      const drawn = found.items.map((item) => {
+        let text = written(item.prefixDisplayParts);
+        const parameters = item.parameters.map((parameter, i) => {
+          if (i > 0) text += written(item.separatorDisplayParts) + ' ';
+          const from = text.length;
+          text += written(parameter.displayParts);
+          return { from, to: text.length };
+        });
+        return { text: text + written(item.suffixDisplayParts), parameters, variadic: item.isVariadic };
+      });
+      const active = Math.min(Math.max(found.selectedItemIndex, 0), drawn.length - 1);
+      const { parameters, variadic } = drawn[active] as (typeof drawn)[number];
+      // Arguments past the last parameter belong to it when it takes any number.
+      const parameter = parameters[found.argumentIndex] ?? (variadic ? parameters.at(-1) : undefined);
+      return { signatures: drawn.map((signature) => signature.text), active, parameter: parameter ?? null };
     },
 
     dispose() {

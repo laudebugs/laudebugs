@@ -187,9 +187,10 @@ async function drive(profile, chrome) {
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   };
-  const key = async (name, keyCode) => {
+  const key = async (name, keyCode, modifiers = 0) => {
+    const code = name === ' ' ? 'Space' : name;
     for (const type of ['keyDown', 'keyUp']) {
-      await send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: keyCode });
+      await send('Input.dispatchKeyEvent', { type, key: name, code, windowsVirtualKeyCode: keyCode, modifiers });
     }
   };
   /** Types one character at a time, as a reader would. */
