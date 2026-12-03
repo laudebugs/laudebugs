@@ -2,7 +2,7 @@ import { CompletionContext, type CompletionResult } from '@codemirror/autocomple
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import type { TypeClient } from '../src/client.js';
-import { completionSource, hoverSource, lintSource, sourceSync } from '../src/extensions.js';
+import { claim, completionSource, hoverSource, lintSource, sourceSync } from '../src/extensions.js';
 
 /** A client that records what is sent and answers when told to. */
 function fake(answers: Partial<TypeClient> = {}) {
@@ -53,7 +53,7 @@ describe('completions', () => {
     expect((await complete(doc)).asked).toEqual(['completions']);
   });
 
-  it.each(['', 'const a = ', 'f(', 'a; '])('does not ask after %j unless asked to', async (doc) => {
+  it.each(['', 'const a = ', 'f(', 'a; ', 'total /', '// '])('does not ask after %j unless asked to', async (doc) => {
     expect((await complete(doc)).asked).toEqual([]);
     expect((await complete(doc, undefined, true)).asked).toEqual(['completions']);
   });
@@ -112,6 +112,23 @@ describe('errors and hover', () => {
     const tooltip = await hoverSource(client, sourceSync(client))({ state: EditorState.create({ doc: 'a' }) }, 0);
     expect(tooltip).toMatchObject({ pos: 0, end: 1, above: true });
   });
+});
+
+it('serves one editor at a time: another sharing the client gets nothing and sends nothing', async () => {
+  const { client, sent, asked } = fake();
+  const first = { state: EditorState.create({ doc: 'one.' }) };
+  const second = { state: EditorState.create({ doc: 'two.' }) };
+  const sync = sourceSync(client);
+  const release = claim(client, first);
+  expect(release).toBeTypeOf('function');
+  expect(claim(client, second)).toBeUndefined();
+  expect(await lintSource(client, sync)(second)).toEqual([]);
+  expect(await hoverSource(client, sync)(second, 0)).toBeNull();
+  const asking = new CompletionContext(second.state, 4, false, second as never);
+  expect(await completionSource(client, sync)(asking)).toBeNull();
+  expect([sent, asked]).toEqual([[], []]);
+  release?.();
+  expect(claim(client, second)).toBeTypeOf('function');
 });
 
 it('sends the source only when it changes', () => {

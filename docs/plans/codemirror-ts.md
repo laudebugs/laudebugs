@@ -48,7 +48,6 @@ Read on 2026-12-02.
 ## 6. Risks and open questions
 
 - The blog can depend on the published package. Its rule that a dependency be a week old applies, so it can take `0.1.0` a week after release.
-- npm requires the first publish through a new trusted publisher within 2 days, by about 2026-12-04.
 - `latest` points at the placeholder until `0.1.0`.
 - Without the DOM library there are no suggestions for browser APIs. The blog's choice, not the package's.
 - The size was measured with esbuild, not with the blog's bundler.

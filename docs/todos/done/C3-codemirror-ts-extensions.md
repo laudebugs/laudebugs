@@ -10,7 +10,7 @@
 | Branch | `feat/c3-codemirror-ts-extensions` |
 | PR title | `feat(codemirror-ts): add completions, errors and hover to CodeMirror` |
 | Size | M |
-| PR | — |
+| PR | [#19](https://github.com/laudebugs/laudebugs/pull/19) |
 
 ## Goal
 
@@ -91,4 +91,4 @@ None.
 
 ## Implementation Record
 
-2026-12-02. Deviation from the sketch: the extensions have their own entry, `@laudebugs/codemirror-ts/codemirror`, so that a worker does not bundle CodeMirror. Checked in headless Chrome against the demo: ready in about 330 ms served locally; an error underlined and cleared once fixed; `total.` offered number methods, and typing on filtered the list with no further request; Escape closed the list without reaching the page, and reached it with no list open; hover showed `const total: number`; no console errors. The demo's worker was about 1.0 MB gzipped, TypeScript included. Not checked: a phone, a screen reader, Firefox or Safari.
+2026-12-02. Deviation from the sketch: the extensions have their own entry, `@laudebugs/codemirror-ts/codemirror`, so that a worker does not bundle CodeMirror. Checked in headless Chrome against the demo: ready in about 330 ms served locally; an error underlined and cleared once fixed; `total.` offered number methods, and typing on filtered the list with no further request; Escape closed the list without reaching the page, and reached it with no list open; hover showed `const total: number`; no console errors. The demo's worker was about 1.0 MB gzipped, TypeScript included. Review found that editors sharing a client got each other's answers, and that typing `/` opened the list; both are fixed. Left: a suggestion list may not open if a quote and a `-` or space are typed within CodeMirror's 100 ms delay, until the next letter. Not checked: a phone, a screen reader, Firefox or Safari.

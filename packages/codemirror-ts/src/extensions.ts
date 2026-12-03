@@ -21,8 +21,9 @@ export interface TypescriptOptions {
 // has instead of asking again.
 const IN_WORD = /^#?[\p{ID_Continue}$‌‍]*$/u;
 const IN_STRING = /^[^'"`\n]*$/;
-// Where suggestions are worth asking for without being asked: in a word, after a dot, or at the start of a string.
-const BEFORE = /(?:#?[\p{ID_Continue}$‌‍]+#?|[.#'"`/])$/u;
+// Where suggestions are asked for unbidden: after a word character, a dot, # or a quote. Not after /, which is mostly
+// division or a comment; there are no other files whose paths it could complete.
+const BEFORE = /(?:#?[\p{ID_Continue}$\u200c\u200d]+#?|[.#'"`])$/u;
 
 const KINDS: Record<string, string> = {
   method: 'method',
@@ -57,9 +58,28 @@ export function sourceSync(client: TypeClient) {
 
 type Sync = ReturnType<typeof sourceSync>;
 
+// The editor each client serves. A worker holds one source, so a second editor on the same client would be answered
+// about the first one's text.
+const served = new WeakMap<TypeClient, object>();
+
+const serves = (client: TypeClient, view: object | undefined) => {
+  const owner = served.get(client);
+  return owner === undefined || view === undefined || owner === view;
+};
+
+/** Gives the client to one editor. Returns how to give it back, or undefined if another editor has it. */
+export function claim(client: TypeClient, view: object) {
+  if (!serves(client, view)) return undefined;
+  served.set(client, view);
+  return () => {
+    if (served.get(client) === view) served.delete(client);
+  };
+}
+
 export function completionSource(client: TypeClient, sync: Sync): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const line = context.state.doc.lineAt(context.pos);
+    if (!serves(client, context.view)) return null;
     if (!context.explicit && !BEFORE.test(line.text.slice(0, context.pos - line.from))) return null;
     sync(context.state);
     const found = await client.completions(context.pos).catch(() => null);
@@ -77,6 +97,7 @@ export function completionSource(client: TypeClient, sync: Sync): CompletionSour
 
 export function lintSource(client: TypeClient, sync: Sync) {
   return async (view: { readonly state: EditorState }): Promise<Diagnostic[]> => {
+    if (!serves(client, view)) return [];
     sync(view.state);
     const { doc } = view.state;
     const found = await client.diagnostics().catch(() => []);
@@ -94,6 +115,7 @@ export function lintSource(client: TypeClient, sync: Sync) {
 
 export function hoverSource(client: TypeClient, sync: Sync) {
   return async (view: { readonly state: EditorState }, position: number): Promise<Tooltip | null> => {
+    if (!serves(client, view)) return null;
     sync(view.state);
     const { doc } = view.state;
     const found = await client.hover(position).catch(() => null);
@@ -120,7 +142,8 @@ export function hoverSource(client: TypeClient, sync: Sync) {
 const escapeStays = Prec.highest(
   EditorView.domEventHandlers({
     keydown(event, view) {
-      if (event.key !== 'Escape' || completionStatus(view.state) === null) return false;
+      // Only an open list: while one is merely being fetched there is nothing to see, and the key is the page's.
+      if (event.key !== 'Escape' || completionStatus(view.state) !== 'active') return false;
       closeCompletion(view);
       event.preventDefault();
       event.stopPropagation();
@@ -137,15 +160,21 @@ const theme = EditorView.baseTheme({
 /**
  * Suggestions, error underlines and types on hover for a TypeScript editor. The editor still needs a language
  * extension for highlighting. The suggestions replace any other completion source.
+ *
+ * Give each editor its own client and worker. A second editor on a client that is in use gets no answers, and an
+ * error in the console says why.
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
-    sync(view.state);
+    const release = claim(client, view);
+    if (release) sync(view.state);
+    else console.error('typescript(client): this client already serves another editor; connect one per editor');
     return {
       update(update: ViewUpdate) {
-        if (update.docChanged) sync(update.state);
+        if (release && update.docChanged) sync(update.state);
       },
+      destroy: () => release?.(),
     };
   });
   return [

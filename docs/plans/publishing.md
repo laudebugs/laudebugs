@@ -31,7 +31,6 @@ npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) page, read
 
 ## 6. Risks and open questions
 
-- The Changesets workflow published `@laudebugs/types` 0.4.0 on 2026-12-02.
 - `RELEASE_PR_TOKEN` expires and must be renewed.
 - The repository settings in [releasing](../guides/releasing.md) are the owner's.
 - The unused `NPM_TOKEN` secret from the old pipeline still exists; the owner can revoke and delete it.

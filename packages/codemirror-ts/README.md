@@ -5,7 +5,7 @@ Suggestions, error underlines and types on hover for a TypeScript editor built o
 ## Install
 
 ```sh
-npm i @laudebugs/codemirror-ts typescript@6 @codemirror/state @codemirror/view @codemirror/autocomplete @codemirror/lint
+npm i @laudebugs/codemirror-ts typescript@6 @codemirror/state @codemirror/view @codemirror/autocomplete @codemirror/lint @codemirror/lang-javascript
 ```
 
 TypeScript is large: bundled and minified it was about 1 MB gzipped, plus about 50 KB for the ES2022 library files (measured with esbuild on the demo). Load the editor only when someone is going to type.
@@ -19,8 +19,25 @@ Start TypeScript in a worker and give the editor the extensions.
 import { collectLibs, createTypeService, serve } from '@laudebugs/codemirror-ts';
 import ts from 'typescript';
 
-// readLib returns the text of a file such as lib.es5.d.ts from wherever your application keeps it.
-serve(self, () => createTypeService({ ts, libs: collectLibs(['es2022'], readLib) }));
+serve(self, async () => {
+  // libs.json maps file names, such as lib.es5.d.ts, to their text. See below.
+  const files: Record<string, string> = await (await fetch('/libs.json')).json();
+  return createTypeService({ ts, libs: collectLibs(['es2022'], (name) => files[name]) });
+});
+```
+
+A browser cannot read TypeScript's library files from `node_modules`, so write them into a file when you build:
+
+```js
+// build-libs.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { collectLibs } from '@laudebugs/codemirror-ts';
+
+const dir = dirname(createRequire(import.meta.url).resolve('typescript'));
+const libs = collectLibs(['es2022'], (name) => readFileSync(join(dir, name), 'utf8'));
+writeFileSync('public/libs.json', JSON.stringify(Object.fromEntries(libs)));
 ```
 
 ```ts
@@ -32,6 +49,8 @@ import { EditorView } from '@codemirror/view';
 
 const worker = new Worker(new URL('./types.worker.ts', import.meta.url), { type: 'module' });
 const client = connect(worker);
+// The editor shows no message of its own if TypeScript cannot start.
+client.ready.catch((error) => console.error(error));
 
 const view = new EditorView({
   parent: document.querySelector('#editor') as HTMLElement,
@@ -44,11 +63,12 @@ client.dispose();
 worker.terminate();
 ```
 
+- **One client and worker per editor.** A worker holds one source. A second editor on the same client gets no answers.
 - The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
 - Errors are checked after typing pauses for 300 ms; set `errorDelayMs` to change that.
-- Escape closes an open list without the key press reaching the page around the editor.
+- Escape closes a list that is showing, without the key press reaching the page around the editor.
 
 To try it: clone the repository, run `pnpm install`, then `pnpm --filter @laudebugs/codemirror-ts demo`.
 
@@ -60,7 +80,7 @@ You supply TypeScript and its library files, so you choose the version and how t
 import { collectLibs, createTypeService } from '@laudebugs/codemirror-ts';
 import ts from 'typescript';
 
-// readLib returns the text of a file such as lib.es5.d.ts from wherever your application keeps it.
+// readLib returns the text of a file such as lib.es5.d.ts, for example with readFileSync in Node.
 const service = createTypeService({
   ts,
   libs: collectLibs(['es2022'], readLib),
