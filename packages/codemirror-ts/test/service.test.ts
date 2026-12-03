@@ -1,0 +1,123 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import ts from 'typescript';
+import { afterEach, describe, expect, it } from 'vitest';
+import { collectLibs, createTypeService, type TypeService } from '../src/index.js';
+
+const libDir = dirname(createRequire(import.meta.url).resolve('typescript'));
+const read = (name: string) => (existsSync(join(libDir, name)) ? readFileSync(join(libDir, name), 'utf8') : undefined);
+const libs = collectLibs(['es2022'], read);
+const globals = 'declare const console: { log(...data: unknown[]): void };';
+
+let service: TypeService | undefined;
+const open = (source: string) => {
+  service = createTypeService({ ts, libs, globals });
+  service.update(source);
+  return service;
+};
+afterEach(() => service?.dispose());
+
+/** The position marked by `|` in the text, and the text without it. */
+const at = (marked: string) => ({ position: marked.indexOf('|'), source: marked.replace('|', '') });
+const labels = (found: { items: { label: string }[] }) => found.items.map((item) => item.label);
+
+describe('collectLibs', () => {
+  it('follows the references of a library', () => {
+    expect([...libs.keys()]).toEqual(expect.arrayContaining(['lib.es2022.d.ts', 'lib.es5.d.ts']));
+    expect(libs.has('lib.dom.d.ts')).toBe(false);
+  });
+
+  it('names the file it cannot find', () => {
+    expect(() => collectLibs(['nothing'], read)).toThrow('lib.nothing.d.ts');
+  });
+});
+
+describe('diagnostics', () => {
+  it('is empty for correct code, with top-level await and the supplied globals', () => {
+    expect(open('const n = await Promise.resolve(1);\nconsole.log(n.toFixed());').diagnostics()).toEqual([]);
+  });
+
+  it('places a type error', () => {
+    const [error] = open("const n: number = 'x';").diagnostics();
+    expect(error).toMatchObject({ from: 6, to: 7, severity: 'error', code: 2322 });
+  });
+
+  it('reports a syntax error', () => {
+    expect(
+      open('const = 1;')
+        .diagnostics()
+        .map((item) => item.code),
+    ).toContain(1134);
+  });
+
+  it('knows nothing of the DOM unless its library is loaded', () => {
+    expect(open('document.title;').diagnostics()[0]?.message).toContain("Cannot find name 'document'");
+  });
+
+  it('follows updates', () => {
+    const current = open("const n: number = 'x';");
+    current.update('const n: number = 1;');
+    expect(current.diagnostics()).toEqual([]);
+  });
+
+  it('refuses imports of other packages as unknown modules', () => {
+    expect(open("import x from 'somewhere';\nx;").diagnostics()[0]?.code).toBe(2307);
+  });
+
+  it('shows a bad compiler option at the start of the source', () => {
+    service = createTypeService({ ts, libs, compilerOptions: { isolatedDeclarations: true, declaration: false } });
+    service.update('export const a = 1;');
+    expect(service.diagnostics()[0]).toMatchObject({ from: 0, severity: 'error' });
+  });
+});
+
+describe('completions', () => {
+  it('offers the members after a dot', () => {
+    const { position, source } = at('const g = { count: () => 1 };\ng.|');
+    const found = open(source).completions(position);
+    expect(found.from).toBe(position);
+    expect(labels(found)).toEqual(['count']);
+  });
+
+  it('says where the word being typed begins', () => {
+    const { position, source } = at('const total = 1;\ntot|');
+    const found = open(source).completions(position);
+    expect(found.from).toBe(position - 3);
+    expect(labels(found)).toContain('total');
+  });
+
+  it('is empty for a position outside the text', () => {
+    const current = open('const total = 1;');
+    for (const position of [-1, 999, 1.5]) expect(current.completions(position).items).toEqual([]);
+  });
+});
+
+describe('hover', () => {
+  it('gives the type and its documentation', () => {
+    const { position, source } = at('/** How many. */\nconst to|tal = 1;');
+    expect(open(source).hover(position)).toEqual({
+      from: source.indexOf('total'),
+      to: source.indexOf('total') + 5,
+      text: 'const total: 1',
+      documentation: 'How many.',
+    });
+  });
+
+  it('is null where there is nothing, or outside the text', () => {
+    const current = open('const a = 1;\n\n');
+    expect(current.hover(13)).toBeNull();
+    expect(current.hover(999)).toBeNull();
+  });
+});
+
+it('returns only plain data', () => {
+  const current = open("const n: number = 'x';\nn.");
+  for (const value of [current.diagnostics(), current.completions(25), current.hover(6)]) {
+    expect(structuredClone(value)).toEqual(value);
+  }
+});
+
+it('refuses to start without libraries', () => {
+  expect(() => createTypeService({ ts, libs: new Map() })).toThrow('collectLibs');
+});
