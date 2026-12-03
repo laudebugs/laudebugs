@@ -409,6 +409,77 @@ async function run(browser, url) {
   const off = await evaluate("[window.asked.includes('signatureHelp'), !!document.querySelector('.cm-ts-signature')]");
   check('with signature help off, none is asked or shown', !off[0] && !off[1], off);
 
+  // In a block of its own, so that its names do not clash with those above.
+  {
+    await loadDemo(browser, url);
+    const NAMES = 'const answer = 42;\n\n\nconst twice = answer * 2;\nMath.abs(twice);\n';
+    await evaluate(
+      `view.focus(); view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(NAMES)} } })`,
+    );
+    const mac = await evaluate('/Mac/.test(navigator.platform)');
+    /** Mod-clicks the middle of a piece of the source. */
+    const modClick = async (needle, offset = 0) => {
+      const point = await evaluate(`(() => {
+      const box = view.coordsAtPos(view.state.doc.toString().indexOf(${JSON.stringify(needle)}) + ${offset});
+      return { x: box.left + 2, y: (box.top + box.bottom) / 2 };
+    })()`);
+      await evaluate('window.asked.length = 0; window.elsewhere = undefined');
+      await sleep(600); // so that two clicks are never a double click
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', {
+          type,
+          ...point,
+          button: 'left',
+          clickCount: 1,
+          modifiers: mac ? 4 : 2,
+        });
+      }
+    };
+    const selected = () =>
+      evaluate(
+        '(() => { const { from, to } = view.state.selection.main; return [from, view.state.sliceDoc(from, to)]; })()',
+      );
+
+    await modClick('answer * 2', 2);
+    const jumped = await until(async () => (await selected()).join() === '6,answer', 5000);
+    check('Mod-click selects the definition of a name', !!jumped, await selected());
+
+    await evaluate("view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('answer * 2') + 3 } })");
+    await key('F12', 123);
+    const keyed = await until(async () => (await selected()).join() === '6,answer', 5000);
+    check('so does F12 at the cursor', !!keyed, await selected());
+
+    await modClick('Math.abs', 1);
+    const handed = await until(() => evaluate('window.elsewhere?.file'), 5000);
+    const stayed = (await selected())[1];
+    check(
+      'a definition in a library is handed on, not opened',
+      /^lib\..*\.d\.ts$/.test(handed ?? '') && stayed === '',
+      { handed, stayed },
+    );
+
+    await modClick('const twice', 2);
+    await sleep(800);
+    const nothing = await evaluate(
+      "[window.asked.includes('definition'), window.elsewhere ?? null, view.state.selection.main.empty]",
+    );
+    check(
+      'where there is no definition the click only moves the cursor',
+      nothing[0] && nothing[1] === null && nothing[2],
+      nothing,
+    );
+
+    await loadDemo(browser, `${url}/?off=definition`);
+    await evaluate(
+      `view.focus(); view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(NAMES)} } })`,
+    );
+    await modClick('answer * 2', 2);
+    await key('F12', 123);
+    await sleep(800);
+    const unasked = await evaluate("window.asked.includes('definition')");
+    check('with definition off, none is asked', unasked === false, unasked);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

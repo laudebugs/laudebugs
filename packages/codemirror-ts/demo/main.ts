@@ -40,7 +40,7 @@ const editors = Array.from({ length: count }, (_, i) => {
       lineNumbers(),
       javascript({ typescript: true }),
       keymap.of(defaultKeymap),
-      typescript(client, features),
+      typescript(client, { ...features, onDefinition: (found) => Object.assign(globalThis, { elsewhere: found }) }),
       own,
     ],
   });

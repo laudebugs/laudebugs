@@ -8,7 +8,16 @@ import {
   type ToWorker,
   timers,
 } from './protocol.js';
-import type { CompletionName, Completions, Details, Diagnostic, Hover, Query, SignatureHelp } from './service.js';
+import type {
+  CompletionName,
+  Completions,
+  Definition,
+  Details,
+  Diagnostic,
+  Hover,
+  Query,
+  SignatureHelp,
+} from './service.js';
 
 export interface ConnectOptions {
   /**
@@ -32,6 +41,8 @@ export interface TypeClient {
   details?(position: number, entry: CompletionName): Promise<Details | null>;
   /** The call around a position. Optional, for a client of your own. */
   signatureHelp?(position: number): Promise<SignatureHelp | null>;
+  /** Where the name at a position is defined. Optional, for a client of your own. */
+  definition?(position: number): Promise<Definition[]>;
   /**
    * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
    * services and ends every client opened from it. Ending the worker is the caller's.
@@ -44,6 +55,7 @@ export interface WorkerClient extends TypeClient {
   queries(): Promise<Query[]>;
   details(position: number, entry: CompletionName): Promise<Details | null>;
   signatureHelp(position: number): Promise<SignatureHelp | null>;
+  definition(position: number): Promise<Definition[]>;
   /**
    * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
    * the document cannot be had, as after dispose, the new client's `ready` and every request reject.
@@ -74,7 +86,7 @@ interface Document {
 /** What a question amounts to when the document changed before the worker reached it. */
 const nothing = ({ question, position }: Request) => {
   if (question === 'completions') return { from: position, to: position, items: [] };
-  return question === 'diagnostics' || question === 'queries' ? [] : null;
+  return ['diagnostics', 'queries', 'definition'].includes(question) ? [] : null;
 };
 
 // The document the worker holds from the start.
@@ -107,6 +119,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       queries: refuse,
       details: refuse,
       signatureHelp: refuse,
+      definition: refuse,
       open: () => refusedClient(reason),
       dispose() {},
     };
@@ -254,6 +267,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     queries: () => ask(document, 'queries'),
     details: (position, entry) => ask(document, 'details', position, entry),
     signatureHelp: (position) => ask(document, 'signatureHelp', position),
+    definition: (position) => ask(document, 'definition', position),
     open: () => open(document),
     dispose: () => dispose(document),
   });
