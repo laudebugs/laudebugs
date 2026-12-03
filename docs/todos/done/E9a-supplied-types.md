@@ -10,7 +10,7 @@
 | Branch | `feat/e9a-supplied-types` |
 | PR title | `feat(codemirror-ts): type imports from files the application supplies` |
 | Size | M |
-| PR | — |
+| PR | #47 |
 
 ## Goal
 
