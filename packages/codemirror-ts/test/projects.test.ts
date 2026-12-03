@@ -90,6 +90,27 @@ describe.each([
   });
 });
 
+describe('a disposed file', () => {
+  it('answers nothing, even once its name is taken again', () => {
+    const files = createTypeProject({ ts, libs });
+    const old = files.file('main.ts');
+    old.update('const a: string = 1;');
+    old.dispose();
+    const empty = () => {
+      expect(old.diagnostics()).toEqual([]);
+      expect(old.queries()).toEqual([]);
+      expect(old.completions(0)).toEqual({ from: 0, to: 0, items: [] });
+      expect(old.hover(6)).toBeNull();
+      expect(old.details(6, { label: 'a' })).toBeNull();
+      expect(old.signatureHelp(0)).toBeNull();
+      expect(old.definition(6)).toEqual([]);
+    };
+    empty();
+    files.file('main.ts').update('const a: string = 1;\n//    ^?');
+    empty();
+  });
+});
+
 describe('the names of files', () => {
   const files = createTypeProject({ ts, libs });
   files.file('main.ts');
@@ -219,6 +240,33 @@ describe('groups on a worker', () => {
     const first = client.open({ group: 'post', name: 'main.ts' });
     await expect(first.ready).rejects.toThrow('no luck');
     await expect(client.open({ group: 'post', name: 'other.ts' }).ready).resolves.toBeUndefined();
+  });
+
+  it('makes no project for a document closed before the worker was ready', async () => {
+    const { createProject, made } = real();
+    const channel = new MessageChannel();
+    channels.push(channel);
+    let finish = () => {};
+    const slow = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    serve(
+      channel.port2,
+      async () => {
+        await slow;
+        return createTypeService({ ts, libs });
+      },
+      { createProject },
+    );
+    const client = connect(channel.port1);
+    const document = client.open({ group: 'post', name: 'main.ts' });
+    document.ready.catch(() => {});
+    document.dispose();
+    await settle();
+    finish();
+    await client.ready;
+    await settle();
+    expect(made.filter((project) => !project.disposed)).toEqual([]);
   });
 
   it('disposes of a project whose documents all closed while it was being made', async () => {

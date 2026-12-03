@@ -69,7 +69,10 @@ export interface SignatureHelp {
 
 /** Where a name is defined. */
 export interface Definition {
-  /** The source's own file name, `globals.d.ts`, or a library such as `lib.es5.d.ts`. */
+  /**
+   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, or another file of the project, such
+   * as `other.ts`.
+   */
   file: string;
   /** Whether that is the source itself, so that the offsets are into it. */
   here: boolean;
@@ -256,7 +259,9 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     let gone = false;
     write(main, '');
     const source = () => files.get(main) ?? '';
-    const inside = (position: number) => Number.isInteger(position) && position >= 0 && position <= source().length;
+    // A disposed file answers nothing: its name may belong to another by now.
+    const inside = (position: number) =>
+      !gone && Number.isInteger(position) && position >= 0 && position <= source().length;
 
     return {
       update(text) {
@@ -264,6 +269,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       },
 
       diagnostics() {
+        if (gone) return [];
         const of = (name: string) => [
           ...service.getSyntacticDiagnostics(name),
           ...service.getSemanticDiagnostics(name),
@@ -335,6 +341,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       },
 
       queries() {
+        if (gone) return [];
         const text = source();
         const lineEnd = (from: number) => {
           const newline = text.indexOf('\n', from);

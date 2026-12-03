@@ -548,10 +548,11 @@ async function run(browser, url) {
 
   await loadDemo(browser, `${url}/?linked&on=twoslash`);
   {
-    // Both are checked once; the importer is then left alone.
-    await sleep(900);
     const errors = (i) => evaluate(`editors[${i}].view.dom.querySelectorAll('.cm-lintRange-error').length`);
     const answers = () => evaluate("editors[1].view.dom.querySelector('.cm-ts-query')?.textContent ?? ''");
+    await until(async () => /const seen: number/.test(await answers()) && (await errors(1)) === 0, 10000);
+    // Long enough for any further check; the importer is then left alone.
+    await sleep(900);
     const before = { errors: await errors(1), answer: await answers() };
     check(
       'an editor imports from another of its group',

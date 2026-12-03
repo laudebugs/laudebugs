@@ -215,6 +215,8 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     const gone = () => disposed || documents.get(document.id) !== document;
     let made: TypeService;
     if (document.grouped) {
+      // A document already closed has left its group: a project made now would have nobody to dispose of it.
+      if (gone()) return;
       const project = await projectOf(document.grouped.group);
       if (gone()) return;
       made = project.file(document.grouped.file);

@@ -69,7 +69,7 @@ worker.terminate(); // once no editor needs it
 - Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
 - The selected suggestion shows its signature, documentation and tags beside the list, asked for only then.
 - While a call is typed, its signature shows above the line (below, where there is no room) with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it. It closes on Escape, on leaving the call, on moving into the `{ }` body of a function passed to it, and when the editor loses focus, a click on the hint included.
-- Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library or the globals the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
+- Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library, the globals or another file of the group, the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
 - Switch features off with `typescript(client, { completions: false, definition: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
 - `renderHover` and `renderDetails` draw the hover and a suggestion's details your way. Each is given the answer and returns an element; if it throws or returns something else, the default is drawn and the error logged. `documentation` and tags come from comments anyone may have written, so insert what you are given with `textContent`, not `innerHTML`:
 
@@ -132,7 +132,7 @@ Without the `dom` library there is no `document`, `window` or `console`; add `'d
 
 ## Several editors on one worker
 
-`serve` calls `create` once for each document, and each service sees only its own source and globals. Give them one registry, and those with the same `target`, `module` and `jsx` options parse each library once between them. Fetch the libraries once, outside `create`, without awaiting before `serve`:
+`serve` calls `create` once for each document outside a group, and each service sees only its own source and globals. Give them one registry, and those with the same `target`, `module` and `jsx` options parse each library once between them. Fetch the libraries once, outside `create`, without awaiting before `serve`:
 
 ```ts
 const libs = fetch('/libs.json')
@@ -142,7 +142,7 @@ const registry = ts.createDocumentRegistry(true);
 serve(self, async () => createTypeService({ ts, libs: await libs, registry }));
 ```
 
-Documents cannot import one another.
+Documents opened this way cannot import one another; see below.
 
 **Start the worker early.** Readers wait mostly for TypeScript to download, so call `new Worker` and `connect`, together, before an editor is needed: when the page is idle, or when an editor comes near the screen.
 
@@ -152,7 +152,7 @@ Documents are apart unless opened into a group. Those of one group are files of 
 
 ```ts
 // In the worker
-import { collectLibs, createTypeProject, createTypeService, serve } from '@laudebugs/codemirror-ts';
+import { createTypeProject, createTypeService, serve } from '@laudebugs/codemirror-ts';
 
 serve(self, async () => createTypeService(await options()), {
   createProject: async () => createTypeProject(await options()),

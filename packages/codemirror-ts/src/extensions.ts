@@ -50,8 +50,8 @@ export interface TypescriptOptions {
   /** Mod-click or F12 on a name selects where the source defines it. On unless `false`. */
   definition?: boolean;
   /**
-   * Called when a name is defined outside the source, in a library or the globals. The extension opens nothing
-   * itself.
+   * Called when a name is defined outside the source: in a library, the globals or another file of the group. The
+   * extension opens nothing itself.
    */
   onDefinition?: (definition: Definition) => void;
   /** Underlines under errors. On unless `false`. */

@@ -85,8 +85,8 @@ None.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
@@ -100,3 +100,5 @@ None.
 - `TypeClient.onStale` is optional; `WorkerClient` has it. The protocol is 7.
 
 Verified by Vitest and in headless Chrome with `?linked`.
+
+Review found that a grouped document closed before the worker was ready left a project undisposed, and that a disposed file's service answered about whatever took its name. Both are fixed.
