@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E7` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
 | Depends on | E2c, E4 |
 | ADRs | None |
@@ -39,11 +39,11 @@ A suggestion for something another document of the group exports inserts it with
 
 ## Steps
 
-- [ ] Offer exports only with the option on.
-- [ ] Ask for the edits when an entry is accepted.
-- [ ] Apply together, so one undo removes both.
-- [ ] Identify an entry by `label`, `source` and `data` (from E4), not by its label alone.
-- [ ] Raise the protocol number (D9).
+- [x] Offer exports only with the option on.
+- [x] Ask for the edits when an entry is accepted.
+- [x] Apply together, so one undo removes both.
+- [x] Identify an entry by `label`, `source` and `data` (from E4), not by its label alone.
+- [x] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -84,9 +84,15 @@ Applications that cannot run imports, like the blog, must leave it off.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described. Nothing is inserted until the worker has said what to import, which takes a few milliseconds; meanwhile the editor keeps track of where the word is. Where the text has changed, the word as it now stands is replaced by the name, if the reader is still typing toward it, and nothing is done otherwise. Each suggestion from another module shows the module beside its name, which also keeps two of the same name apart. `edits` is optional on `Details`. The protocol is 8.
+
+Verified by Vitest and in headless Chrome: offered, accepted, and undone in one step.

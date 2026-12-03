@@ -167,6 +167,8 @@ const main = client.open({ group: 'post-1', name: 'main.ts' }); // import { pric
 
 Here `options` is your function returning what `createTypeService` takes. Give each editor its own client, as for any other; the client `connect` returned is in no group. When one document changes, opens or closes, the editors of the others in its group check their errors and answer their `// ^?` comments again after `errorDelayMs`. Without CodeMirror, `client.onStale(listener)` says when. A name is used once in a group; a second document asking for it is refused. `declare global` reaches the group and no further. Go to definition on an imported name calls `onDefinition` with the other file's name.
 
+With `typescript(client, { autoImport: true })`, suggestions also include what the other files of the group export, each shown with its module. Accepting one inserts the name and its import as one change, so one undo removes both. If the text changes in the moment before the worker says what to import, only the name goes in. It is off unless switched on. With the service itself, ask `completions(position, { autoImport: true })`; `details` of such an entry returns `edits`.
+
 Without a worker, `createTypeProject(options).file('prices.ts')` returns a service for that file; disposing of it removes the file.
 
 ## The worker and its client

@@ -6,6 +6,7 @@ import {
   type CompletionSource,
   closeCompletion,
   completionStatus,
+  pickedCompletion,
 } from '@codemirror/autocomplete';
 import { type Diagnostic, linter } from '@codemirror/lint';
 import {
@@ -37,6 +38,11 @@ export interface TypescriptOptions {
   completions?: boolean;
   /** The signature and documentation of the selected suggestion, beside the list. On unless `false`. */
   details?: boolean;
+  /**
+   * Also suggests what the other files of the group export, and imports the one chosen. Off unless `true`; needs
+   * suggestions on.
+   */
+  autoImport?: boolean;
   /**
    * Draws a suggestion's details in place of the default. Text from a documentation comment is the author's: insert it
    * as text, not as HTML. The default is drawn if this throws or returns no element.
@@ -205,17 +211,92 @@ export async function detailsOf(
   return found && view.state.doc === doc ? found : null;
 }
 
+/** Suggestions accepted and waiting to hear what to import, each with where its word is by now. */
+const awaiting = StateEffect.define<{ key: object; from: number; to: number } | { key: object; done: true }>();
+export const awaited = StateField.define<ReadonlyMap<object, { from: number; to: number }>>({
+  create: () => new Map(),
+  update(held, { effects, docChanged, changes }) {
+    let next = held;
+    if (docChanged && held.size > 0) {
+      next = new Map(
+        [...held].map(([key, { from, to }]) => [key, { from: changes.mapPos(from, -1), to: changes.mapPos(to, 1) }]),
+      );
+    }
+    for (const effect of effects) {
+      if (!effect.is(awaiting)) continue;
+      const copy = new Map(next);
+      if ('done' in effect.value) copy.delete(effect.value.key);
+      else copy.set(effect.value.key, { from: effect.value.from, to: effect.value.to });
+      next = copy;
+    }
+    return next;
+  },
+});
+
+const WORD = /^[\p{ID_Continue}$\u200c\u200d]*/u;
+
+/**
+ * Inserts a suggestion from another module and what imports it, as one change, once the worker has said what that is.
+ * Where the text has changed meanwhile only the name goes in, and nothing where its word is no longer being typed.
+ */
+export async function importing(
+  client: TypeClient,
+  sync: Sync,
+  view: Movable,
+  completion: Completion,
+  entry: CompletionName,
+  from: number,
+  to: number,
+) {
+  if (!serves(client, view)) return;
+  const key = {};
+  const asked = view.state.doc;
+  const typed = view.state.sliceDoc(from, to);
+  view.dispatch({ effects: awaiting.of({ key, from, to }) });
+  sync(view.state);
+  const found = await client.details?.(to, entry).catch(() => null);
+  const now = view.state.field(awaited, false)?.get(key);
+  if (!now) return;
+  const done = awaiting.of({ key, done: true });
+  const unchanged = view.state.doc === asked;
+  let end = now.to;
+  if (!unchanged) {
+    // What has been typed onto the word is part of it; whatever follows the word stays.
+    const word = WORD.exec(view.state.sliceDoc(now.from, now.to))?.[0] ?? '';
+    const still = word === typed || (word.startsWith(typed) && entry.label.startsWith(word));
+    if (!still || (typed !== '' && word === '')) return view.dispatch({ effects: done });
+    end = now.from + word.length;
+  }
+  const name = { from: now.from, to: end, insert: entry.label };
+  const changes = view.state.changes(unchanged ? [...(found?.edits ?? []), name] : [name]);
+  const { main } = view.state.selection;
+  view.dispatch({
+    changes,
+    // A cursor that has gone elsewhere stays there.
+    selection: main.empty && main.head === end ? { anchor: changes.mapPos(end, 1) } : undefined,
+    effects: done,
+    annotations: pickedCompletion.of(completion),
+    userEvent: 'input.complete',
+  });
+}
+
 export function completionSource(
   client: TypeClient,
   sync: Sync,
-  { details = true, renderDetails }: Pick<TypescriptOptions, 'details' | 'renderDetails'> = {},
+  {
+    details = true,
+    renderDetails,
+    autoImport,
+  }: Pick<TypescriptOptions, 'details' | 'renderDetails' | 'autoImport'> = {},
 ): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const line = context.state.doc.lineAt(context.pos);
     if (!serves(client, context.view)) return null;
     if (!context.explicit && !BEFORE.test(line.text.slice(0, context.pos - line.from))) return null;
     sync(context.state);
-    const found = await client.completions(context.pos).catch(() => null);
+    // Without details there is no learning what to import.
+    const imports = autoImport && client.details !== undefined;
+    const found = await client.completions(context.pos, imports ? { autoImport: true } : undefined).catch(() => null);
     if (!found || context.aborted) return null;
     if (found.items.length === 0) {
       // Nothing to offer about text that has since changed, as when the worker was overtaken by typing. CodeMirror
@@ -232,6 +313,14 @@ export function completionSource(
       options: found.items.map(({ label, kind, sortText, source, data }): Completion => {
         const option: Completion = { label, type: KINDS[kind], sortText };
         const { view } = context;
+        if (imports && source !== undefined) {
+          // Shown beside the name; without it, the same name from two modules would be listed once.
+          option.detail = source;
+          option.apply = (editor, completion, from, to) => {
+            closeCompletion(editor);
+            void importing(client, sync, editor, completion, { label, source, data }, from, to);
+          };
+        }
         if (details && client.details && view) {
           option.info = async () => {
             const about = await detailsOf(client, sync, view, { label, source, data });
@@ -630,8 +719,15 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
     completions
       ? [
           escapeStays,
+          options.autoImport ? awaited : [],
           autocompletion({
-            override: [completionSource(client, sync, { details, renderDetails: options.renderDetails })],
+            override: [
+              completionSource(client, sync, {
+                details,
+                renderDetails: options.renderDetails,
+                autoImport: options.autoImport,
+              }),
+            ],
           }),
         ]
       : [],

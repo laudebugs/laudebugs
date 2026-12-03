@@ -35,7 +35,7 @@ export interface Results {
 export type Question = keyof Results;
 
 /** Raised with every change to the messages: a page can meet a worker script cached from another version. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 
 /** `doc` says which document is meant. Document 0 is there from the start. */
 export type ToWorker =
@@ -43,8 +43,16 @@ export type ToWorker =
   | { type: 'open'; doc: number; group?: { group: string; name: string } }
   | { type: 'close'; doc: number }
   | { type: 'update'; doc: number; source: string }
-  /** `entry` names the completion a `details` question is about. */
-  | { type: 'ask'; doc: number; id: number; question: Question; position: number; entry?: CompletionName }
+  /** `entry` names the completion a `details` question is about; `autoImport` goes with `completions`. */
+  | {
+      type: 'ask';
+      doc: number;
+      id: number;
+      question: Question;
+      position: number;
+      entry?: CompletionName;
+      autoImport?: boolean;
+    }
   | { type: 'dispose' };
 
 export type FromWorker =

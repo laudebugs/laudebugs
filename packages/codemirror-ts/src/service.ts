@@ -25,12 +25,26 @@ export interface Completion {
 export type CompletionName = Pick<Completion, 'label' | 'source' | 'data'>;
 
 /** More about one completion. */
+/** A change to the source, as offsets into it. */
+export interface TextEdit {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+export interface CompletionOptions {
+  /** Also offer what other modules export. Each such suggestion has a `source`; its details say what to import. */
+  autoImport?: boolean;
+}
+
 export interface Details {
   /** Such as `(method) Number.toFixed(fractionDigits?: number): string`. */
   signature: string;
   documentation: string;
   /** The tags of its documentation comment, such as `param` or `deprecated`. */
   tags: { name: string; text: string }[];
+  /** For a suggestion from another module, the changes to the source that import it; absent where there are none. */
+  edits?: TextEdit[];
 }
 
 export interface Completions {
@@ -106,7 +120,7 @@ export interface TypeServiceOptions {
 export interface TypeService {
   update(source: string): void;
   diagnostics(): Diagnostic[];
-  completions(position: number): Completions;
+  completions(position: number, options?: CompletionOptions): Completions;
   hover(position: number): Hover | null;
   /** Answers every `// ^?` comment. */
   queries?(): Query[];
@@ -255,6 +269,9 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
   };
 
   let ended = false;
+  const preferences = (autoImport?: boolean): ts.UserPreferences =>
+    autoImport ? { includeCompletionsForModuleExports: true } : {};
+
   const viewOf = (name: string): FullTypeService => {
     const main = `${own}/${name}`;
     let disposed = false;
@@ -300,9 +317,9 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
         return [...inGlobals, ...inSource];
       },
 
-      completions(position) {
+      completions(position, options) {
         if (!inside(position)) return { from: 0, to: 0, items: [] };
-        const found = service.getCompletionsAtPosition(main, position, {});
+        const found = service.getCompletionsAtPosition(main, position, preferences(options?.autoImport));
         // Inside a string TypeScript gives the span to replace. For a name it says where it starts, which covers
         // escapes; the text after the position is kept. Otherwise the word before the position is replaced.
         const string = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
@@ -381,13 +398,20 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
           main,
           position,
           label,
-          {},
+          compiler.getDefaultFormatCodeSettings(source().includes('\r\n') ? '\r\n' : '\n'),
           from,
-          {},
+          preferences(from !== undefined),
           data as ts.CompletionEntryData | undefined,
         );
         if (!found) return null;
+        // Only what changes this file: nothing here may write to another.
+        const edits = (from === undefined ? [] : (found.codeActions ?? []))
+          .flatMap((action) => action.changes)
+          .filter((change) => change.fileName === main)
+          .flatMap((change) => change.textChanges)
+          .map(({ span, newText }) => ({ from: span.start, to: span.start + span.length, insert: newText }));
         return {
+          ...(edits.length > 0 ? { edits } : {}),
           signature: compiler.displayPartsToString(found.displayParts),
           documentation: compiler.displayPartsToString(found.documentation),
           tags: (found.tags ?? []).map(({ name, text }) => ({ name, text: compiler.displayPartsToString(text) })),
