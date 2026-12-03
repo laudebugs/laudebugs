@@ -1,18 +1,27 @@
 /**
  * Get an array of enum values
  *
+ * A numeric member of a TypeScript enum is also stored the other way round, from its value to its name. Those
+ * entries are left out.
+ *
  * @param enumObject An enum object
  * @example
  * enum MyEnum {
  * 	First = 'First',
- * 	Second = 'Second',
- * 	Third = 'Third',
+ * 	Second = 2,
  * }
  *
  * const values = getEnumValues(MyEnum)
- * // values = ['First', 'Second', 'Third']
+ * // values = ['First', 2]
  * @returns An array of enum values
  */
-
-export const getEnumValues = <E extends Record<string, any>>(enumObject: E) =>
-  Object.keys(enumObject).map((key) => enumObject[key as keyof E]);
+export const getEnumValues = <E extends Record<string, any>>(enumObject: E): E[keyof E][] => {
+  const record: Record<string, unknown> = enumObject;
+  const mapsBack = (key: string) => {
+    const name = record[key];
+    return typeof name === 'string' && record[name] === Number(key);
+  };
+  return Object.keys(record)
+    .filter((key) => !mapsBack(key))
+    .map((key) => record[key] as E[keyof E]);
+};

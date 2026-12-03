@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `P2` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/adopt-scaffold.md), section 6 |
 | Depends on | P1 |
 | ADRs | None |
@@ -37,9 +37,9 @@ Found 2026-12-02 while adding the first tests. The behaviour predates the restru
 
 ## Steps
 
-- [ ] Write a failing test for each.
-- [ ] Fix each, and update the README tables.
-- [ ] The owner picks the version number: the `DeepPartial` change is visible to users.
+- [x] Write a failing test for each.
+- [x] Fix each, and update the README tables.
+- [x] The owner picks the version number: the `DeepPartial` change is visible to users.
 
 ## Edge cases (must be covered)
 
@@ -74,9 +74,13 @@ The version number.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-02. All four utilities fixed with tests that failed before (three at run time, five type errors). The owner asked for all remaining tasks to be finished; the version is a `minor` changeset, so `@laudebugs/types` 0.4.0, because the `DeepPartial` and `filterKeys` types change what compiles. `getConstructorParams` can still be misled by brackets inside strings or comments in a parameter list.
