@@ -10,7 +10,7 @@
 | Branch | `feat/e10-custom-rendering` |
 | PR title | `feat(codemirror-ts): let the application render suggestions and hover` |
 | Size | S (under 200 changed lines) |
-| PR | — |
+| PR | #36 |
 
 ## Goal
 
