@@ -69,7 +69,10 @@ export interface SignatureHelp {
 
 /** Where a name is defined. */
 export interface Definition {
-  /** The source's own file name, `globals.d.ts`, or a library such as `lib.es5.d.ts`. */
+  /**
+   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, or another file of the project, such
+   * as `other.ts`.
+   */
   file: string;
   /** Whether that is the source itself, so that the offsets are into it. */
   here: boolean;
@@ -119,6 +122,16 @@ export interface TypeService {
   dispose(): void;
 }
 
+/**
+ * Several source files that can import one another, as `./name`, under one language service. Disposing of a file's
+ * service takes the file out of the project; disposing of the project ends them all.
+ */
+export interface TypeProject {
+  /** Adds an empty file. The name ends in `.ts` or `.tsx` and is no other file's, whatever the case of its letters. */
+  file(name: string): FullTypeService;
+  dispose(): void;
+}
+
 /** What `createTypeService` returns: a service with every feature. */
 export interface FullTypeService extends TypeService {
   queries(): Query[];
@@ -164,22 +177,38 @@ const oneLine = (text: string) =>
 const LONGEST_WORD = 512;
 
 export function createTypeService(options: TypeServiceOptions): FullTypeService {
-  const { ts: compiler, libs, globals, fileName = 'main.ts', registry } = options;
-  if (libs.size === 0) throw new Error('createTypeService: no library files; pass the result of collectLibs');
+  const { fileName = 'main.ts' } = options;
+  const project = projectOf(options, 'createTypeService');
+  try {
+    // The service of a project's only file, which takes the project with it.
+    return { ...project.file(fileName), dispose: () => project.dispose() };
+  } catch (error) {
+    project.dispose();
+    throw error;
+  }
+}
+
+export function createTypeProject(options: Omit<TypeServiceOptions, 'fileName'>): TypeProject {
+  return projectOf(options, 'createTypeProject');
+}
+
+function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
+  const { ts: compiler, libs, globals, registry } = options;
+  if (libs.size === 0) throw new Error(`${caller}: no library files; pass the result of collectLibs`);
 
   const own = registry ? `/~document${++services}` : '';
-  const main = `${own}/${fileName}`;
   const declarations = `${own}/${GLOBALS}`;
   // TypeScript treats names that differ only in case as one file on some systems.
-  const taken = [GLOBALS, ...libs.keys()].map((name) => name.toLowerCase());
-  const stem = fileName.toLowerCase();
-  if (!FILE_NAME.test(fileName) || DECLARATION_FILE.test(fileName) || taken.includes(stem) || stem === 'globals.ts') {
-    throw new Error(`createTypeService: fileName "${fileName}" must be a bare .ts or .tsx name of its own`);
-  }
+  const taken = new Set([GLOBALS, 'globals.ts', ...libs.keys()].map((name) => name.toLowerCase()));
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
   if (globals !== undefined) files.set(declarations, globals);
-  files.set(main, '');
-  let version = 0;
+  /** The version of each source file. Never reused: a name freed and taken again must not pass for the old text. */
+  const versions = new Map<string, string>();
+  let edits = 0;
+  const write = (path: string, text: string) => {
+    files.set(path, text);
+    versions.set(path, String(++edits));
+  };
 
   const settings: ts.CompilerOptions = {
     strict: true,
@@ -201,7 +230,7 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
     getScriptFileNames: () => [...files.keys()],
-    getScriptVersion: (name) => (name === main ? String(version) : (shared.get(name) ?? '0')),
+    getScriptVersion: (name) => versions.get(name) ?? shared.get(name) ?? '0',
     getScriptSnapshot: (name) => {
       const text = files.get(name);
       return text === undefined ? undefined : compiler.ScriptSnapshot.fromString(text);
@@ -214,8 +243,6 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
   };
   const service = compiler.createLanguageService(host, registry);
 
-  const source = () => files.get(main) as string;
-  const inside = (position: number) => Number.isInteger(position) && position >= 0 && position <= source().length;
   const severity = (category: ts.DiagnosticCategory): Diagnostic['severity'] => {
     if (category === compiler.DiagnosticCategory.Error) return 'error';
     return category === compiler.DiagnosticCategory.Warning ? 'warning' : 'info';
@@ -227,165 +254,204 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
     return own ? flat.replaceAll(`${own}/`, '/') : flat;
   };
 
-  return {
-    update(text) {
-      files.set(main, text);
-      version++;
-    },
+  let ended = false;
+  const viewOf = (name: string): FullTypeService => {
+    const main = `${own}/${name}`;
+    let disposed = false;
+    /** Whether this file, or its whole project, has been disposed of. */
+    const gone = () => disposed || ended;
+    write(main, '');
+    const source = () => files.get(main) ?? '';
+    // A disposed file answers nothing: its name may belong to another by now.
+    const inside = (position: number) =>
+      !gone() && Number.isInteger(position) && position >= 0 && position <= source().length;
 
-    diagnostics() {
-      const of = (name: string) => [...service.getSyntacticDiagnostics(name), ...service.getSemanticDiagnostics(name)];
-      // A mistake in the globals would otherwise only show as odd results in the source.
-      const inGlobals = (files.has(declarations) ? of(declarations) : []).map((item) => ({
-        from: 0,
-        to: 0,
-        severity: severity(item.category),
-        message: `globals: ${message(item.messageText)}`,
-        code: item.code,
-      }));
-      const length = source().length;
-      const inSource = [...service.getCompilerOptionsDiagnostics(), ...of(main)].map((item) => {
-        // A problem with the options has no place in the source; it is shown at the start.
-        const from = Math.min(item.start ?? 0, length);
+    return {
+      update(text) {
+        if (!gone()) write(main, text);
+      },
+
+      diagnostics() {
+        if (gone()) return [];
+        const of = (name: string) => [
+          ...service.getSyntacticDiagnostics(name),
+          ...service.getSemanticDiagnostics(name),
+        ];
+        // A mistake in the globals would otherwise only show as odd results in the source.
+        const inGlobals = (files.has(declarations) ? of(declarations) : []).map((item) => ({
+          from: 0,
+          to: 0,
+          severity: severity(item.category),
+          message: `globals: ${message(item.messageText)}`,
+          code: item.code,
+        }));
+        const length = source().length;
+        const inSource = [...service.getCompilerOptionsDiagnostics(), ...of(main)].map((item) => {
+          // A problem with the options has no place in the source; it is shown at the start.
+          const from = Math.min(item.start ?? 0, length);
+          return {
+            from,
+            to: Math.min(from + (item.length ?? 0), length),
+            severity: severity(item.category),
+            message: message(item.messageText),
+            code: item.code,
+          };
+        });
+        return [...inGlobals, ...inSource];
+      },
+
+      completions(position) {
+        if (!inside(position)) return { from: 0, to: 0, items: [] };
+        const found = service.getCompletionsAtPosition(main, position, {});
+        // Inside a string TypeScript gives the span to replace. For a name it says where it starts, which covers
+        // escapes; the text after the position is kept. Otherwise the word before the position is replaced.
+        const string = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
+        const name = found?.optionalReplacementSpan;
+        let from: number;
+        let to = position;
+        if (string && string.start <= position) {
+          from = string.start;
+          to = string.start + string.length;
+        } else if (name && name.start <= position) {
+          from = name.start;
+        } else {
+          const before = source().slice(Math.max(0, position - LONGEST_WORD), position);
+          from = position - (WORD_BEFORE.exec(before)?.[0].length ?? 0);
+        }
         return {
           from,
-          to: Math.min(from + (item.length ?? 0), length),
-          severity: severity(item.category),
-          message: message(item.messageText),
-          code: item.code,
+          to,
+          items: (found?.entries ?? []).map(({ name, kind, sortText, source: from, data }) => ({
+            label: name,
+            kind,
+            sortText,
+            ...(from === undefined ? {} : { source: from }),
+            ...(data === undefined ? {} : { data }),
+          })),
         };
-      });
-      return [...inGlobals, ...inSource];
-    },
+      },
 
-    completions(position) {
-      if (!inside(position)) return { from: 0, to: 0, items: [] };
-      const found = service.getCompletionsAtPosition(main, position, {});
-      // Inside a string TypeScript gives the span to replace. For a name it says where it starts, which covers
-      // escapes; the text after the position is kept. Otherwise the word before the position is replaced.
-      const string = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
-      const name = found?.optionalReplacementSpan;
-      let from: number;
-      let to = position;
-      if (string && string.start <= position) {
-        from = string.start;
-        to = string.start + string.length;
-      } else if (name && name.start <= position) {
-        from = name.start;
-      } else {
-        const before = source().slice(Math.max(0, position - LONGEST_WORD), position);
-        from = position - (WORD_BEFORE.exec(before)?.[0].length ?? 0);
-      }
-      return {
-        from,
-        to,
-        items: (found?.entries ?? []).map(({ name, kind, sortText, source: from, data }) => ({
-          label: name,
-          kind,
-          sortText,
-          ...(from === undefined ? {} : { source: from }),
-          ...(data === undefined ? {} : { data }),
-        })),
-      };
-    },
+      hover(position) {
+        if (!inside(position)) return null;
+        const info = service.getQuickInfoAtPosition(main, position);
+        if (!info) return null;
+        return {
+          from: info.textSpan.start,
+          to: info.textSpan.start + info.textSpan.length,
+          text: compiler.displayPartsToString(info.displayParts),
+          documentation: compiler.displayPartsToString(info.documentation),
+        };
+      },
 
-    hover(position) {
-      if (!inside(position)) return null;
-      const info = service.getQuickInfoAtPosition(main, position);
-      if (!info) return null;
-      return {
-        from: info.textSpan.start,
-        to: info.textSpan.start + info.textSpan.length,
-        text: compiler.displayPartsToString(info.displayParts),
-        documentation: compiler.displayPartsToString(info.documentation),
-      };
-    },
+      queries() {
+        if (gone()) return [];
+        const text = source();
+        const lineEnd = (from: number) => {
+          const newline = text.indexOf('\n', from);
+          const end = newline === -1 ? text.length : newline;
+          return text[end - 1] === '\r' ? end - 1 : end;
+        };
+        const found: Query[] = [];
+        for (const match of text.matchAll(QUERY)) {
+          const start = match.index;
+          const slashes = start + (match[1] as string).length;
+          const above = text.lastIndexOf('\n', start - 2) + 1;
+          const column = match[0].length - 2;
+          // Cheap rejections come first: finding the enclosing comment below reads a whole run of comments.
+          if (above + column >= lineEnd(above)) continue;
+          // A comment above has nothing to ask about; passing it by also keeps a long run of queries cheap, since
+          // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
+          if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
+          // Not a comment of its own where the same characters sit in a string, a template or a block comment.
+          if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
+          const info = service.getQuickInfoAtPosition(main, above + column);
+          if (!info) continue;
+          const answer = oneLine(compiler.displayPartsToString(info.displayParts));
+          found.push({
+            at: lineEnd(slashes),
+            text: answer.length > LONGEST_ANSWER ? `${answer.slice(0, LONGEST_ANSWER - 1)}…` : answer,
+          });
+        }
+        return found;
+      },
 
-    queries() {
-      const text = source();
-      const lineEnd = (from: number) => {
-        const newline = text.indexOf('\n', from);
-        const end = newline === -1 ? text.length : newline;
-        return text[end - 1] === '\r' ? end - 1 : end;
-      };
-      const found: Query[] = [];
-      for (const match of text.matchAll(QUERY)) {
-        const start = match.index;
-        const slashes = start + (match[1] as string).length;
-        const above = text.lastIndexOf('\n', start - 2) + 1;
-        const column = match[0].length - 2;
-        // Cheap rejections come first: finding the enclosing comment below reads a whole run of comments.
-        if (above + column >= lineEnd(above)) continue;
-        // A comment above has nothing to ask about; passing it by also keeps a long run of queries cheap, since
-        // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
-        if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
-        // Not a comment of its own where the same characters sit in a string, a template or a block comment.
-        if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
-        const info = service.getQuickInfoAtPosition(main, above + column);
-        if (!info) continue;
-        const answer = oneLine(compiler.displayPartsToString(info.displayParts));
-        found.push({
-          at: lineEnd(slashes),
-          text: answer.length > LONGEST_ANSWER ? `${answer.slice(0, LONGEST_ANSWER - 1)}…` : answer,
+      details(position, { label, source: from, data }) {
+        if (!inside(position)) return null;
+        const found = service.getCompletionEntryDetails(
+          main,
+          position,
+          label,
+          {},
+          from,
+          {},
+          data as ts.CompletionEntryData | undefined,
+        );
+        if (!found) return null;
+        return {
+          signature: compiler.displayPartsToString(found.displayParts),
+          documentation: compiler.displayPartsToString(found.documentation),
+          tags: (found.tags ?? []).map(({ name, text }) => ({ name, text: compiler.displayPartsToString(text) })),
+        };
+      },
+
+      signatureHelp(position) {
+        if (!inside(position)) return null;
+        // Without a reason for asking, TypeScript stops at the body of a function passed as an argument.
+        const found = service.getSignatureHelpItems(main, position, undefined);
+        if (!found || found.items.length === 0) return null;
+        const written = (parts: ts.SymbolDisplayPart[]) => oneLine(compiler.displayPartsToString(parts));
+        const drawn = found.items.map((item) => {
+          let text = written(item.prefixDisplayParts);
+          const parameters = item.parameters.map((parameter, i) => {
+            if (i > 0) text += written(item.separatorDisplayParts) + ' ';
+            const from = text.length;
+            text += written(parameter.displayParts);
+            return { from, to: text.length };
+          });
+          return { text: text + written(item.suffixDisplayParts), parameters, variadic: item.isVariadic };
         });
+        const active = Math.min(Math.max(found.selectedItemIndex, 0), drawn.length - 1);
+        const { parameters, variadic } = drawn[active] as (typeof drawn)[number];
+        // Arguments past the last parameter belong to it when it takes any number.
+        const parameter = parameters[found.argumentIndex] ?? (variadic ? parameters.at(-1) : undefined);
+        return { signatures: drawn.map((signature) => signature.text), active, parameter: parameter ?? null };
+      },
+
+      definition(position) {
+        if (!inside(position)) return [];
+        return (service.getDefinitionAtPosition(main, position) ?? []).map(({ fileName: found, textSpan }) => ({
+          // Without the leading slash, and without the service's own folder.
+          file: found.slice(found.startsWith(`${own}/`) ? own.length + 1 : 1),
+          here: found === main,
+          from: textSpan.start,
+          to: textSpan.start + textSpan.length,
+        }));
+      },
+
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        files.delete(main);
+        versions.delete(main);
+        taken.delete(name.toLowerCase());
+      },
+    };
+  };
+
+  return {
+    file(name) {
+      if (ended) throw new Error(`${caller}: the project was disposed`);
+      const stem = name.toLowerCase();
+      if (!FILE_NAME.test(name) || DECLARATION_FILE.test(name) || stem === GLOBALS || stem === 'globals.ts') {
+        throw new Error(`${caller}: fileName "${name}" must be a bare .ts or .tsx name of its own`);
       }
-      return found;
+      if (taken.has(stem)) throw new Error(`${caller}: fileName "${name}" is taken`);
+      taken.add(stem);
+      return viewOf(name);
     },
-
-    details(position, { label, source: from, data }) {
-      if (!inside(position)) return null;
-      const found = service.getCompletionEntryDetails(
-        main,
-        position,
-        label,
-        {},
-        from,
-        {},
-        data as ts.CompletionEntryData | undefined,
-      );
-      if (!found) return null;
-      return {
-        signature: compiler.displayPartsToString(found.displayParts),
-        documentation: compiler.displayPartsToString(found.documentation),
-        tags: (found.tags ?? []).map(({ name, text }) => ({ name, text: compiler.displayPartsToString(text) })),
-      };
-    },
-
-    signatureHelp(position) {
-      if (!inside(position)) return null;
-      // Without a reason for asking, TypeScript stops at the body of a function passed as an argument.
-      const found = service.getSignatureHelpItems(main, position, undefined);
-      if (!found || found.items.length === 0) return null;
-      const written = (parts: ts.SymbolDisplayPart[]) => oneLine(compiler.displayPartsToString(parts));
-      const drawn = found.items.map((item) => {
-        let text = written(item.prefixDisplayParts);
-        const parameters = item.parameters.map((parameter, i) => {
-          if (i > 0) text += written(item.separatorDisplayParts) + ' ';
-          const from = text.length;
-          text += written(parameter.displayParts);
-          return { from, to: text.length };
-        });
-        return { text: text + written(item.suffixDisplayParts), parameters, variadic: item.isVariadic };
-      });
-      const active = Math.min(Math.max(found.selectedItemIndex, 0), drawn.length - 1);
-      const { parameters, variadic } = drawn[active] as (typeof drawn)[number];
-      // Arguments past the last parameter belong to it when it takes any number.
-      const parameter = parameters[found.argumentIndex] ?? (variadic ? parameters.at(-1) : undefined);
-      return { signatures: drawn.map((signature) => signature.text), active, parameter: parameter ?? null };
-    },
-
-    definition(position) {
-      if (!inside(position)) return [];
-      return (service.getDefinitionAtPosition(main, position) ?? []).map(({ fileName: found, textSpan }) => ({
-        // Without the leading slash, and without the service's own folder.
-        file: found.slice(found.startsWith(`${own}/`) ? own.length + 1 : 1),
-        here: found === main,
-        from: textSpan.start,
-        to: textSpan.start + textSpan.length,
-      }));
-    },
-
     dispose() {
+      if (ended) return;
+      ended = true;
       service.dispose();
     },
   };

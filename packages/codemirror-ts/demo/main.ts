@@ -17,6 +17,15 @@ const query = `const pair = [total, label] as const;
 
 // ?editors=4 shows four, to see what several on a page cost.
 const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('editors') ?? 1) || 1, 1), 16);
+// ?linked shows two editors in one group, the second importing the first.
+const linked = new URLSearchParams(location.search).has('linked');
+const modules = [
+  { name: 'prices.ts', doc: 'export const price: number = 1;\n' },
+  {
+    name: 'main.ts',
+    doc: "import { price } from './prices';\nconst total: number = price * 2;\nconst seen = price;\n//    ^?\n",
+  },
+];
 // ?off=completions,errors,hover switches features off; ?on=twoslash switches on those that start off.
 const switches = (parameter: string, value: boolean) =>
   (new URLSearchParams(location.search).get(parameter)?.split(',') ?? []).map((name) => [name, value]);
@@ -42,10 +51,12 @@ const parent = document.querySelector('#editor') as HTMLElement;
 const started = performance.now();
 // One worker for the page; each further editor opens a document of its own on it.
 const first = connect(new Worker('worker.js', { type: 'module' }));
-const editors = Array.from({ length: count }, (_, i) => {
-  const client = i === 0 ? first : first.open();
+const editors = Array.from({ length: linked ? modules.length : count }, (_, i) => {
+  const module = linked ? modules[i] : undefined;
+  // The first client's document is in no group, so linked editors each open their own.
+  const client = module ? first.open({ group: 'demo', name: module.name }) : i === 0 ? first : first.open();
   const view = new EditorView({
-    doc: features.twoslash ? doc + query : doc,
+    doc: module?.doc ?? (features.twoslash ? doc + query : doc),
     parent,
     extensions: [
       lineNumbers(),

@@ -3,14 +3,14 @@
 | Field | Value |
 |---|---|
 | ID | `E2c` |
-| Status | `ready` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D2 |
 | Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e2c-linked-documents` |
 | PR title | `feat(codemirror-ts): let chosen documents import each other` |
 | Size | M |
-| PR | — |
+| PR | #39 |
 
 ## Goal
 
@@ -40,9 +40,9 @@ Documents opened into a named group share a language service and can import one 
 
 ## Steps
 
-- [ ] Documents of a group resolve `./name`.
-- [ ] A change to one marks the others' errors out of date, and they are checked again when asked.
-- [ ] Raise the protocol number (D9).
+- [x] Documents of a group resolve `./name`.
+- [x] A change to one marks the others' errors out of date, and they are checked again when asked.
+- [x] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -83,9 +83,22 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described, with these choices:
+
+- `createTypeService` is now a project of one file, so both go through the same code.
+- The worker does not work out who imports whom: a change, an opening or a closing marks every other document of the group. The editor waits `errorDelayMs` after the last such mark before asking.
+- The editor is told through the linter's `needsRefresh`, not `forceLinting`, which does nothing once a check has run.
+- `TypeClient.onStale` is optional; `WorkerClient` has it. The protocol is 7.
+
+Verified by Vitest and in headless Chrome with `?linked`.
+
+Review found that a grouped document closed before the worker was ready left a project undisposed, and that a disposed file's service answered about whatever took its name. Both are fixed.

@@ -1,5 +1,5 @@
 import ts from 'typescript';
-import { collectLibs, createTypeService, serve } from '../src/index.js';
+import { collectLibs, createTypeProject, createTypeService, serve } from '../src/index.js';
 
 // Fetched once for every document; not awaited here, so that serve is called before any message can be lost.
 const libs = fetch('libs.json')
@@ -8,11 +8,13 @@ const libs = fetch('libs.json')
 // One registry, so that the documents parse the libraries once between them.
 const registry = ts.createDocumentRegistry(true);
 
-serve(self, async () =>
-  createTypeService({
-    ts,
-    libs: await libs,
-    registry,
-    globals: 'declare const console: { log(...data: unknown[]): void };',
-  }),
-);
+const options = async () => ({
+  ts,
+  libs: await libs,
+  registry,
+  globals: 'declare const console: { log(...data: unknown[]): void };',
+});
+
+serve(self, async () => createTypeService(await options()), {
+  createProject: async () => createTypeProject(await options()),
+});

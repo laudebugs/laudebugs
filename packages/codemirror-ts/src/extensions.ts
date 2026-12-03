@@ -50,8 +50,8 @@ export interface TypescriptOptions {
   /** Mod-click or F12 on a name selects where the source defines it. On unless `false`. */
   definition?: boolean;
   /**
-   * Called when a name is defined outside the source, in a library or the globals. The extension opens nothing
-   * itself.
+   * Called when a name is defined outside the source: in a library, the globals or another file of the group. The
+   * extension opens nothing itself.
    */
   onDefinition?: (definition: Definition) => void;
   /** Underlines under errors. On unless `false`. */
@@ -301,6 +301,11 @@ class Answer extends WidgetType {
   }
 }
 
+/** Marks a transaction by which a file the editor may import has changed. */
+const outdated = StateEffect.define<null>();
+const isOutdated = (update: ViewUpdate) =>
+  update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(outdated)));
+
 const showAnswers = StateEffect.define<DecorationSet>();
 const answers = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -344,7 +349,7 @@ const twoslashQueries = (client: TypeClient, sync: Sync, delay: number): Extensi
     let timer = setTimeout(run, 0);
     return {
       update(update: ViewUpdate) {
-        if (!update.docChanged) return;
+        if (!update.docChanged && !isOutdated(update)) return;
         clearTimeout(timer);
         timer = setTimeout(run, delay);
       },
@@ -598,11 +603,26 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
       sync.forget();
       sync(view.state);
     } else console.error('typescript(client): this client already serves another editor; use client.open() for each');
+    let gone = false;
+    // Errors and queries are asked about again once the other file has been still for as long as typing must be.
+    const stop =
+      release && (errors || twoslash)
+        ? client.onStale?.(() =>
+            // Later, in case a client of the application's own calls this while the editor is updating.
+            queueMicrotask(() => {
+              if (!gone) view.dispatch({ effects: outdated.of(null) });
+            }),
+          )
+        : undefined;
     return {
       update(update: ViewUpdate) {
         if (release && update.docChanged) sync(update.state);
       },
-      destroy: () => release?.(),
+      destroy() {
+        gone = true;
+        stop?.();
+        release?.();
+      },
     };
   });
   return [
@@ -617,7 +637,7 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
       : [],
     signatureHelp ? signatureHints(client, sync) : [],
     definition ? definitions(client, sync, options.onDefinition) : [],
-    errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
+    errors ? linter(lintSource(client, sync), { delay: errorDelayMs, needsRefresh: isOutdated }) : [],
     hover ? hoverTooltip(hoverSource(client, sync, options.renderHover)) : [],
     twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],
     theme,
