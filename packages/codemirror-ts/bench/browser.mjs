@@ -7,15 +7,16 @@ const middle = (values) => [...values].sort((a, b) => a - b)[values.length >> 1]
 const ms = (value) => `${value.toFixed(0)} ms`;
 const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 
-// Run in the page, against the first editor's client: 300 lines, then the questions a reader's typing would ask.
-const QUESTIONS = `(async () => {
+// Run in the page, against the first editor's client: a long source, then the questions a reader's typing would ask.
+const questions = (lines) => `(async () => {
   const block = (i) => 'type Item' + i + ' = { id: number; tags: string[] };\\nconst items' + i + ': Item' + i + '[] = [];\\nexport const ids' + i + ' = items' + i + '.map((x) => x.id);\\n';
-  const source = Array.from({ length: 100 }, (_, i) => block(i)).join('') + 'ids0.';
+  const source = Array.from({ length: ${Math.round(lines / 3)} }, (_, i) => block(i)).join('') + 'ids0.';
   const time = async (run) => { const start = performance.now(); await run(); return performance.now() - start; };
   client.update(source);
   const first = await time(() => client.completions(source.length));
   const later = [];
   const during = [];
+  const checks = [];
   for (let i = 1; i <= 9; i++) {
     client.update(source + 'x'.repeat(i % 3));
     later.push(await time(() => client.completions(source.length + (i % 3))));
@@ -24,9 +25,13 @@ const QUESTIONS = `(async () => {
     await new Promise((resolve) => setTimeout(resolve, 1));
     during.push(await time(() => client.completions(source.length)));
     await check;
+    // One character typed half way down, then a check of the whole source.
+    const half = source.indexOf('\\n', source.length >> 1) + 1;
+    client.update(source.slice(0, half) + ';'.repeat(i) + source.slice(half));
+    checks.push(await time(() => client.diagnostics()));
   }
   const middle = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
-  return { first, later: middle(later), during: middle(during) };
+  return { first, later: middle(later), during: middle(during), check: middle(checks) };
 })()`;
 
 const demo = await serveDemo();
@@ -41,9 +46,18 @@ try {
     }
     await sleep(1500);
     const heaps = await browser.workerHeaps();
-    const asked = await browser.evaluate(QUESTIONS);
+    const asked = [];
+    for (const lines of [300, 2000]) {
+      // A page of its own, so that one length does not warm the way for the other.
+      await browser.send('Page.navigate', { url: 'about:blank' });
+      await loadDemo(browser, `${demo.url}/?editors=${editors}`);
+      const found = await browser.evaluate(questions(lines));
+      asked.push(
+        `${lines} lines: first completion ${ms(found.first)}, later ${ms(found.later)}, during an error check ${ms(found.during)}, a check after typing ${ms(found.check)}`,
+      );
+    }
     console.log(
-      `${editors} editor(s), ${heaps.length} worker(s): workers ready ${ms(middle(ready.map((r) => r.workers)))}, page ready ${ms(middle(ready.map((r) => r.page)))} (medians of ${RUNS}) | worker heap ${mb(heaps.reduce((a, b) => a + b, 0))} in all | 300 lines: first completion ${ms(asked.first)}, later ${ms(asked.later)}, during an error check ${ms(asked.during)}`,
+      `${editors} editor(s), ${heaps.length} worker(s): workers ready ${ms(middle(ready.map((r) => r.workers)))}, page ready ${ms(middle(ready.map((r) => r.page)))} (medians of ${RUNS}) | worker heap ${mb(heaps.reduce((a, b) => a + b, 0))} in all\n  ${asked.join('\n  ')}`,
     );
   }
 } finally {
