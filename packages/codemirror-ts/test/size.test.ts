@@ -3,7 +3,8 @@ import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 
-// What a reader downloads before the first suggestion: TypeScript and this package, bundled as the demo bundles them.
+// The demo's worker script, TypeScript and this package, bundled as the demo bundles it. It is most of what a reader
+// downloads before the first suggestion; the libraries in libs.json are not counted.
 // Size does not vary from run to run, so unlike a time it can be held to.
 const LIMIT = 1_100_000;
 

@@ -63,9 +63,13 @@ async function run(browser, url) {
   const reached = await evaluate('window.escapes');
   check('Escape with no list reaches the page', reached === 1, reached);
 
+  // Two small changes, leaving the underlined name alone: replacing the whole text would drop the underline by itself,
+  // whether or not the code were ever checked again.
   await evaluate(`(() => {
-    const fixed = view.state.doc.toString().replace('const label: string = total;', 'const label: number = total;').replace('total.toFi', '');
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: fixed } });
+    const at = view.state.doc.toString().indexOf('label: string') + 'label: '.length;
+    view.dispatch({ changes: { from: at, to: at + 'string'.length, insert: 'number' } });
+    const typed = view.state.doc.toString().indexOf('total.toFi');
+    view.dispatch({ changes: { from: typed, to: typed + 'total.toFi'.length, insert: '' } });
   })()`);
   check('the underline goes once the code is fixed', !!(await until(() => gone('.cm-lintRange-error'))));
 

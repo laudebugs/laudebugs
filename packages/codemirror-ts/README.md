@@ -71,7 +71,7 @@ worker.terminate();
 - Errors are checked after typing pauses for 300 ms; set `errorDelayMs` to change that.
 - Escape closes a list that is showing, without the key press reaching the page around the editor.
 
-To try it: clone the repository, run `pnpm install`, then `pnpm --filter @laudebugs/codemirror-ts demo`.
+To try it: clone the repository, run `pnpm install`, then `pnpm --filter @laudebugs/codemirror-ts demo`. `check:browser` drives that demo in headless Chrome, and `bench:browser` prints its timings and memory.
 
 ## The service by itself
 

@@ -15,6 +15,9 @@ const CANDIDATES = [
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// No single command may hang the run: a dead browser or a stuck page fails it instead.
+const COMMAND_LIMIT_MS = 30_000;
+
 /** Polls until `read` returns something truthy, or returns undefined after `ms`. */
 export async function until(read, ms = 15_000) {
   const end = Date.now() + ms;
@@ -78,17 +81,24 @@ export async function openBrowser() {
     }
   };
 
+  try {
+    return { ...(await drive(profile, chrome)), close };
+  } catch (error) {
+    // Whatever went wrong, leave no browser and no profile behind.
+    await close();
+    throw error;
+  }
+}
+
+/** Connects to the Chrome using `profile` and returns what drives its page. */
+async function drive(profile, chrome) {
   const portFile = join(profile, 'DevToolsActivePort');
   const port = await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[0], 30_000);
-  const page =
-    port &&
-    (await until(async () =>
-      (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'),
-    ));
-  if (!page) {
-    await close();
-    throw new Error(`Chrome at ${chrome} did not open a page to drive`);
-  }
+  const listPages = async () =>
+    (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page');
+  // Chrome may not be listening yet, so a refused connection is only a reason to try again.
+  const page = port && (await until(() => listPages().catch(() => undefined)));
+  if (!page) throw new Error(`Chrome at ${chrome} did not open a page to drive`);
 
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
@@ -99,12 +109,27 @@ export async function openBrowser() {
   const waiting = new Map();
   const errors = [];
   const workers = new Set();
+  let closed;
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
+      if (closed) return reject(closed);
       const id = ++next;
-      waiting.set(id, { resolve, reject, method });
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error(`${method} had no answer within ${COMMAND_LIMIT_MS / 1000} s`));
+      }, COMMAND_LIMIT_MS);
+      const done = (settle) => (value) => {
+        clearTimeout(timer);
+        settle(value);
+      };
+      waiting.set(id, { resolve: done(resolve), reject: done(reject), method });
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
+  socket.onclose = () => {
+    closed = new Error('the connection to Chrome closed');
+    for (const pending of waiting.values()) pending.reject(closed);
+    waiting.clear();
+  };
 
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(data);
@@ -166,7 +191,7 @@ export async function openBrowser() {
     return heaps;
   };
 
-  return { send, evaluate, key, type, errors, workerHeaps, close };
+  return { send, evaluate, key, type, errors, workerHeaps };
 }
 
 /** Loads the demo and waits until every editor's TypeScript is ready. Returns how long that took. */

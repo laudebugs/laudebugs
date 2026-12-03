@@ -92,11 +92,11 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built as described, with the browser helper in `bench/chrome.mjs`. Baseline on an Apple M1 Pro, served locally, headless Chrome, medians of five loads:
+2026-12-03. Built as described, with the browser helper in `bench/chrome.mjs`. Baseline on an Apple M1 Pro, served locally, headless Chrome, ready times as medians of five loads; heap and first completion single readings; the other completion times medians of nine:
 
 | Editors | Workers ready | Page ready | Worker heap, all | 300 lines: first completion, later, during an error check |
 |---|---|---|---|---|
 | 1 | 313 ms | 419 ms | 11.9 MB | 15 ms, 4 ms, 12 ms |
 | 4 | 498 ms | 635 ms | 47.7 MB | 22 ms, 4 ms, 12 ms |
 
-Readiness is just over the plan's 300 ms target.
+With one editor, worker readiness (313 ms) is just over the plan's 300 ms target; page readiness, and four editors, are further over. The `browser` job passed on Windows. Review found that the underline check passed even with the linter disabled, and that a dead Chrome hung the run; both are fixed.
