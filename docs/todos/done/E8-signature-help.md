@@ -10,7 +10,7 @@
 | Branch | `feat/e8-signature-help` |
 | PR title | `feat(codemirror-ts): show parameter hints` |
 | Size | M |
-| PR | — |
+| PR | #32 |
 
 ## Goal
 

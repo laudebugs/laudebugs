@@ -10,7 +10,7 @@
 | Branch | `feat/e4-completion-details` |
 | PR title | `feat(codemirror-ts): show signature and documentation beside suggestions` |
 | Size | M |
-| PR | — |
+| PR | #30 |
 
 ## Goal
 

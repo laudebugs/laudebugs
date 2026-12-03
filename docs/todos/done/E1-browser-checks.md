@@ -10,7 +10,7 @@
 | Branch | `feat/e1-browser-checks` |
 | PR title | `test(codemirror-ts): commit the browser checks, size budget and benchmark` |
 | Size | M |
-| PR | — |
+| PR | #23 |
 
 ## Goal
 

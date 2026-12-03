@@ -10,7 +10,7 @@
 | Branch | `feat/e5-go-to-definition` |
 | PR title | `feat(codemirror-ts): go to definition` |
 | Size | M |
-| PR | — |
+| PR | #34 |
 
 ## Goal
 
@@ -84,8 +84,8 @@ None.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
@@ -94,3 +94,5 @@ None.
 2026-12-03. Built as described, with one addition to the shape: each definition also says whether it is `here`, in the source itself, since the editor does not know the service's file name. The click is acted on after the editor has handled it, so a click that finds nothing has already done what it usually does. A definition in the source is preferred to one elsewhere. `definition` is optional on `TypeService` and `TypeClient`. The protocol is 6.
 
 Verified in headless Chrome by mouse and by F12.
+
+Review found that a drag or double-click with Cmd or Ctrl held jumped to a definition and lost what had been selected; neither does now.

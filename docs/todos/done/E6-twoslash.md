@@ -10,7 +10,7 @@
 | Branch | `feat/e6-twoslash` |
 | PR title | `feat(codemirror-ts): show twoslash queries` |
 | Size | M |
-| PR | — |
+| PR | #28 |
 
 ## Goal
 

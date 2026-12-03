@@ -460,14 +460,44 @@ async function run(browser, url) {
 
     await modClick('const twice', 2);
     await sleep(800);
-    const nothing = await evaluate(
-      "[window.asked.includes('definition'), window.elsewhere ?? null, view.state.selection.main.empty]",
-    );
+    // Where the cursor is, counted from the word clicked two characters into, a little either side by font.
+    const nothing = await evaluate(`[
+      window.asked.includes('definition'),
+      window.elsewhere ?? null,
+      view.state.selection.main.empty && view.state.selection.main.head - view.state.doc.toString().indexOf('const twice'),
+    ]`);
     check(
       'where there is no definition the click only moves the cursor',
-      nothing[0] && nothing[1] === null && nothing[2],
+      nothing[0] && nothing[1] === null && nothing[2] >= 1 && nothing[2] <= 4,
       nothing,
     );
+
+    const pointAt = (needle, offset) =>
+      evaluate(`(() => {
+        const box = view.coordsAtPos(view.state.doc.toString().indexOf(${JSON.stringify(needle)}) + ${offset});
+        return { x: box.left + 1, y: (box.top + box.bottom) / 2 };
+      })()`);
+    const start = await pointAt('twice = answer', 0);
+    const end = await pointAt('answer * 2', 3);
+    await sleep(600);
+    const held = { button: 'left', clickCount: 1, modifiers: mac ? 4 : 2 };
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, ...held });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...end, ...held, buttons: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, ...held });
+    await sleep(800);
+    const dragged = (await selected())[1];
+    check('a Mod-drag keeps what it selects', dragged === 'twice = ans', dragged);
+
+    const word = await pointAt('answer * 2', 2);
+    await sleep(600);
+    for (const clickCount of [1, 2]) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, ...word, ...held, clickCount });
+      }
+    }
+    await sleep(800);
+    const doubled = await selected();
+    check('so does a Mod-double-click', doubled[1] === 'answer' && doubled[0] > 6, doubled);
 
     await loadDemo(browser, `${url}/?off=definition`);
     await evaluate(

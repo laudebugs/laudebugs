@@ -10,7 +10,7 @@
 | Branch | `feat/e2a-documents-in-the-worker` |
 | PR title | `feat(codemirror-ts): hold several documents in one worker` |
 | Size | M |
-| PR | — |
+| PR | #24 |
 
 ## Goal
 

@@ -499,6 +499,8 @@ const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: De
     // too: where there is no definition, the click has done what it usually does.
     click(event, view) {
       if (event.button !== 0 || !(event.metaKey || event.ctrlKey)) return false;
+      // A drag ends in a click too, and so does a double-click: what they selected is the reader's.
+      if (event.detail > 1 || !view.state.selection.main.empty) return false;
       const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
       const at = position === null ? null : view.coordsAtPos(position);
       // Not a click in the empty space after a line, whose nearest position is the line's last.
@@ -511,6 +513,8 @@ const definitions = (client: TypeClient, sync: Sync, elsewhere?: (definition: De
     {
       key: 'F12',
       run(view) {
+        // Left to any other binding of the key where this one cannot answer.
+        if (!client.definition || !serves(client, view)) return false;
         void goToDefinition(client, sync, view, view.state.selection.main.head, elsewhere);
         return true;
       },
