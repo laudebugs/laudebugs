@@ -95,3 +95,5 @@ None.
 2026-12-02. Built as described. Details are on unless `details: false`, and are asked for the selected entry, about the text as it is when it is selected. A `details` question waits with completions and hovers and is superseded like them. `details` is optional on `TypeService` and `TypeClient`, as `queries` is. The protocol is 4.
 
 Verified in headless Chrome with browser checks and a screenshot. CodeMirror leaves the arrow keys to the editor for a moment after a list opens, which the checks wait out.
+
+TypeScript gives no details for a statement label, so a suggested label shows nothing beside it.

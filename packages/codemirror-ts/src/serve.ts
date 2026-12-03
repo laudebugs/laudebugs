@@ -21,7 +21,7 @@ interface Document {
   service?: TypeService;
   source: string;
   failure?: string;
-  /** Completions and hovers waiting to be answered. */
+  /** Completions, hovers and details waiting to be answered. */
   questions: Ask[];
   /** Requests for an error check; they all receive the answer of one. */
   checks: number[];
@@ -45,10 +45,11 @@ const warm = (service: TypeService) => {
  * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
- * Questions are answered one at a time, completions and hovers first (at most four of them while an error check or a
- * queries request waits), and documents take turns. Only one error check and one queries request per document ever
- * wait: further requests join them and receive the same answer, about the newest source. Queries go before a waiting
- * check. A completion or hover still waiting when its document changes is answered as superseded.
+ * Questions are answered one at a time, completions, hovers and details first (at most four of them while an error
+ * check or a queries request waits), and documents take turns. Only one error check and one queries request per
+ * document ever wait: further requests join them and receive the same answer, about the newest source. Queries go
+ * before a waiting check. A completion, hover or details request still waiting when its document changes is answered
+ * as superseded.
  */
 export function serve(port: Port, create: () => TypeService | Promise<TypeService>, options: ServeOptions = {}) {
   const defer = options.defer ?? ((run: () => void) => void timers.setTimeout(run, 0));

@@ -299,10 +299,10 @@ async function run(browser, url) {
     'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
   );
   await type('total.');
-  await until(() => text('.cm-tooltip-autocomplete'), 5000);
+  const popup = await until(() => text('.cm-tooltip-autocomplete'), 5000);
   await sleep(1000);
   const silent = await evaluate("[window.asked.includes('details'), !!document.querySelector('.cm-completionInfo')]");
-  check('with details off, none are asked or shown', !silent[0] && !silent[1], silent);
+  check('with details off, none are asked or shown', !!popup && !silent[0] && !silent[1], { popup: !!popup, silent });
 
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
