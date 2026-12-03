@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E2b` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D2, D5 |
 | Depends on | E2a |
 | ADRs | None |
@@ -39,9 +39,9 @@ Several editors on a page use one worker, each seeing only its own answers.
 
 ## Steps
 
-- [ ] Add `open()`.
-- [ ] Add the feature switches, each tested.
-- [ ] Show the shared registry and libraries in the README, and starting the worker early.
+- [x] Add `open()`.
+- [x] Add the feature switches, each tested.
+- [x] Show the shared registry and libraries in the README, and starting the worker early.
 
 ## Edge cases (must be covered)
 
@@ -82,9 +82,23 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described; the demo gained `?off=completions,errors,hover` so that the switches are checked in the browser. No message changed, so the protocol stays 2. Sixteen browser checks pass.
+
+`bench:browser`, Apple M1 Pro, served locally, headless Chrome:
+
+| Editors, workers | Workers ready | Page ready | Worker heap | 300 lines: first completion, later, during an error check |
+|---|---|---|---|---|
+| 1 on 1 | 333 ms | 486 ms | 11.9 MB | 12 ms, 4 ms, 12 ms |
+| 4 on 1 | 301 ms | 421 ms | 13.0 MB | 12 ms, 4 ms, 12 ms |
+| 4 on 4, before (E1) | 498 ms | 635 ms | 47.7 MB | 22 ms, 4 ms, 12 ms |
+
+The four editors hold the same short source. Completion times meet D4. Worker readiness, between 275 and 333 ms across runs, is at or just over its 300 ms target.

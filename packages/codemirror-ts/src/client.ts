@@ -18,15 +18,23 @@ export interface ConnectOptions {
   readyTimeoutMs?: number;
 }
 
-/** The service as the page sees it. An answer is about the source the worker held when it ran the question. */
+/** One document of the service, as the page sees it. An answer is about the source the worker held when it ran. */
 export interface TypeClient {
-  /** Resolves when the worker can answer; rejects if it cannot start. */
+  /** Resolves when the document can be asked about; rejects if it cannot be. */
   ready: Promise<void>;
   update(source: string): void;
   diagnostics(): Promise<Diagnostic[]>;
   completions(position: number): Promise<Completions>;
   hover(position: number): Promise<Hover | null>;
-  /** Rejects what is pending and asks the worker to release the service. Ending the worker is the caller's. */
+  /**
+   * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
+   * the client cannot be had, as after dispose, its `ready` and every request reject.
+   */
+  open(): TypeClient;
+  /**
+   * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
+   * services and ends every client opened from it. Ending the worker is the caller's.
+   */
   dispose(): void;
 }
 
@@ -36,8 +44,18 @@ interface Pending {
 }
 
 interface Request extends Pending {
+  doc: number;
   question: Question;
   position: number;
+}
+
+interface Document {
+  readonly id: number;
+  readonly ready: Promise<void>;
+  failure?: Error;
+  disposed: boolean;
+  becomeReady(): void;
+  fail(reason: string): void;
 }
 
 /** What a question amounts to when the document changed before the worker reached it. */
@@ -46,39 +64,63 @@ const nothing = ({ question, position }: Request) => {
   return question === 'hover' ? null : [];
 };
 
-// The document a client speaks of until it can open others.
-const DOC = 0;
+// The document the worker holds from the start.
+const FIRST = 0;
 
 export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
   const { readyTimeoutMs = 120_000 } = options;
   const pending = new Map<number, Request>();
+  const documents = new Map<number, Document>();
   let nextId = 0;
-  let failure: Error | undefined;
+  let nextDoc = FIRST;
+  /** Why nothing in the worker can be used any more. */
+  let broken: string | undefined;
   let isReady = false;
-  let disposed = false;
-  let settle: Pending;
-
-  const ready = new Promise<void>((resolve, reject) => {
-    settle = { resolve: () => resolve(), reject };
-  });
-  // Callers that never wait for `ready` still learn of a failure from their requests.
-  ready.catch(() => {});
 
   const post = (message: ToWorker) => port.postMessage(message);
 
-  const fail = (reason: string) => {
-    if (failure) return;
-    failure = new Error(reason);
-    timers.clearTimeout(timer);
-    settle.reject(failure);
-    for (const request of pending.values()) request.reject(failure);
-    pending.clear();
+  const makeDocument = (id: number): Document => {
+    let settle!: Pending;
+    const ready = new Promise<void>((resolve, reject) => {
+      settle = { resolve: () => resolve(), reject };
+    });
+    // Callers that never wait for `ready` still learn of a failure from their requests.
+    ready.catch(() => {});
+    const document: Document = {
+      id,
+      ready,
+      disposed: false,
+      becomeReady() {
+        timers.clearTimeout(timer);
+        settle.resolve(undefined);
+      },
+      fail(reason) {
+        if (document.failure) return;
+        document.failure = new Error(reason);
+        timers.clearTimeout(timer);
+        settle.reject(document.failure);
+        for (const [request, waiting] of pending) {
+          if (waiting.doc !== id) continue;
+          pending.delete(request);
+          waiting.reject(document.failure);
+        }
+      },
+    };
+    const timer = timers.setTimeout(() => {
+      const reason = `the TypeScript worker was not ready within ${readyTimeoutMs} ms`;
+      if (id === FIRST) failAll(reason);
+      else document.fail(reason);
+    }, readyTimeoutMs);
+    documents.set(id, document);
+    return document;
   };
 
-  const timer = timers.setTimeout(
-    () => fail(`the TypeScript worker was not ready within ${readyTimeoutMs} ms`),
-    readyTimeoutMs,
-  );
+  const failAll = (reason: string) => {
+    broken ??= reason;
+    for (const document of documents.values()) document.fail(reason);
+  };
+
+  const first = makeDocument(FIRST);
 
   port.onmessage = ({ data }: { data: FromWorker }) => {
     // Other code may post to the same port.
@@ -86,39 +128,39 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     if (data.type === 'ready') {
       if (data.protocol !== PROTOCOL) {
         // A worker from before the number was sent speaks the first protocol.
-        return fail(`the TypeScript worker speaks protocol ${data.protocol ?? 1}, not ${PROTOCOL}; reload the page`);
+        return failAll(`the TypeScript worker speaks protocol ${data.protocol ?? 1}, not ${PROTOCOL}; reload the page`);
       }
       isReady = true;
-      timers.clearTimeout(timer);
-      settle.resolve(undefined);
-      return;
+      first.becomeReady();
+    } else if (data.type === 'opened') documents.get(data.doc)?.becomeReady();
+    else if (data.type === 'failed') {
+      const reason = `the TypeScript worker failed: ${data.error}`;
+      if (data.doc === undefined) failAll(reason);
+      else documents.get(data.doc)?.fail(reason);
+    } else if (data.type === 'answer' || data.type === 'error') {
+      const request = pending.get(data.id);
+      if (!request) return;
+      pending.delete(data.id);
+      if (data.type === 'error') request.reject(new Error(data.error));
+      else request.resolve('superseded' in data ? nothing(request) : data.result);
     }
-    if (data.type === 'failed') {
-      if (data.doc === undefined || data.doc === DOC) fail(`the TypeScript worker failed: ${data.error}`);
-      return;
-    }
-    if (data.type === 'opened') return;
-    const request = pending.get(data.id);
-    if (!request) return;
-    pending.delete(data.id);
-    if (data.type === 'error') request.reject(new Error(data.error));
-    else request.resolve('superseded' in data ? nothing(request) : data.result);
   };
   if ('onerror' in port) {
     // Before ready this is how a script that cannot load shows. Afterwards the worker is still running and its
-    // service still answers, and a request that failed gets its own reply.
+    // services still answer, and a request that failed gets its own reply.
     port.onerror = (event: { message?: string }) => {
-      if (!isReady) fail(`the TypeScript worker failed: ${event.message ?? 'unknown error'}`);
+      if (!isReady) failAll(`the TypeScript worker failed: ${event.message ?? 'unknown error'}`);
     };
   }
 
-  const ask = <Q extends Question>(question: Q, position = 0): Promise<Results[Q]> => {
-    if (failure) return Promise.reject(failure);
+  const ask = <Q extends Question>(document: Document, question: Q, position = 0): Promise<Results[Q]> => {
+    if (document.failure) return Promise.reject(document.failure);
     const id = ++nextId;
+    const doc = document.id;
     return new Promise((resolve, reject) => {
-      pending.set(id, { question, position, resolve: resolve as (result: unknown) => void, reject });
+      pending.set(id, { doc, question, position, resolve: resolve as (result: unknown) => void, reject });
       try {
-        post({ type: 'ask', doc: DOC, id, question, position });
+        post({ type: 'ask', doc, id, question, position });
       } catch (error) {
         pending.delete(id);
         reject(new Error(describeError(error)));
@@ -126,25 +168,56 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     });
   };
 
-  return {
-    ready,
-    update(source) {
-      if (!failure) post({ type: 'update', doc: DOC, source });
-    },
-    diagnostics: () => ask('diagnostics'),
-    completions: (position) => ask('completions', position),
-    hover: (position) => ask('hover', position),
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      // Sent after a failure too: a worker that started too late still holds a service.
-      try {
-        post({ type: 'dispose' });
-      } catch {
-        // The port is already closed, so there is nothing to release.
-      }
-      fail('the TypeScript client was disposed');
-      port.onmessage = null;
-    },
+  const release = (message: ToWorker) => {
+    // Sent after a failure too: a worker that started too late still holds a service.
+    try {
+      post(message);
+    } catch {
+      // The port is already closed, so there is nothing to release.
+    }
   };
+
+  const open = (): TypeClient => {
+    const document = makeDocument(++nextDoc);
+    if (first.disposed) document.fail('the TypeScript client was disposed');
+    else if (broken !== undefined) document.fail(broken);
+    else {
+      try {
+        post({ type: 'open', doc: document.id });
+      } catch (error) {
+        document.fail(describeError(error));
+      }
+    }
+    return clientFor(document);
+  };
+
+  const dispose = (document: Document) => {
+    if (document.disposed) return;
+    document.disposed = true;
+    if (document !== first) {
+      // After the first client went there is nothing left to close.
+      if (!first.disposed) release({ type: 'close', doc: document.id });
+      document.fail('the TypeScript client was disposed');
+      documents.delete(document.id);
+      return;
+    }
+    release({ type: 'dispose' });
+    failAll('the TypeScript client was disposed');
+    documents.clear();
+    port.onmessage = null;
+  };
+
+  const clientFor = (document: Document): TypeClient => ({
+    ready: document.ready,
+    update(source) {
+      if (!document.failure) post({ type: 'update', doc: document.id, source });
+    },
+    diagnostics: () => ask(document, 'diagnostics'),
+    completions: (position) => ask(document, 'completions', position),
+    hover: (position) => ask(document, 'hover', position),
+    open,
+    dispose: () => dispose(document),
+  });
+
+  return clientFor(first);
 }

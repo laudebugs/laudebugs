@@ -131,6 +131,47 @@ async function run(browser, url) {
     await text('.cm-tooltip-autocomplete'),
   );
 
+  await loadDemo(browser, `${url}/?editors=2`);
+  await evaluate(`(() => {
+    const [one, two] = editors.map((editor) => editor.view);
+    one.dispatch({ changes: { from: 0, to: one.state.doc.length, insert: 'const here: number = 1;\\n' } });
+    two.dispatch({ changes: { from: 0, to: two.state.doc.length, insert: 'const there: string = 2;\\n' } });
+  })()`);
+  const underlines =
+    "editors.map((e) => [...e.view.dom.querySelectorAll('.cm-lintRange-error')].map((n) => n.innerText).join())";
+  const apart = await until(async () => JSON.stringify(await evaluate(underlines)) === '["","there"]');
+  check('two editors on one worker have errors of their own', !!apart, await evaluate(underlines));
+
+  await evaluate(`(() => {
+    const one = editors[0].view;
+    one.focus();
+    one.dispatch({ selection: { anchor: one.state.doc.length } });
+  })()`);
+  await type('her');
+  const own = await until(async () => /here/.test(await text('.cm-tooltip-autocomplete')), 5000);
+  const offered = await text('.cm-tooltip-autocomplete');
+  check('and suggestions of their own', !!own && !/there/.test(offered), offered);
+  const workers = (await browser.workerHeaps()).length;
+  check('from one worker', workers === 1, workers);
+
+  await evaluate('editors[0].view.destroy(); editors[0].client.dispose()');
+  const orphan = await evaluate('editors[1].client.hover(7).then(() => "gone", (e) => e.message)');
+  check('disposing the first client ends the others', orphan === 'the TypeScript client was disposed', orphan);
+
+  await loadDemo(browser, `${url}/?off=completions,errors,hover`);
+  await evaluate(
+    'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
+  );
+  await type('total.');
+  const over = await evaluate(`(() => {
+    const box = view.coordsAtPos(view.state.doc.toString().indexOf('total: number') + 2);
+    return { x: box.left + 2, y: (box.top + box.bottom) / 2 };
+  })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...over });
+  await sleep(1000);
+  const sent = await evaluate('window.asked');
+  check('features switched off ask the worker nothing', sent.length === 0, sent);
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

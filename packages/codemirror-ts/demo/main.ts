@@ -11,16 +11,25 @@ const label: string = total;
 
 // ?editors=4 shows four, to see what several on a page cost.
 const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('editors') ?? 1) || 1, 1), 16);
+// ?off=completions,errors,hover switches features off.
+const off = new URLSearchParams(location.search).get('off')?.split(',') ?? [];
+const features = Object.fromEntries(off.map((name) => [name, false]));
 const parent = document.querySelector('#editor') as HTMLElement;
 
 const started = performance.now();
-const editors = Array.from({ length: count }, () => {
-  const worker = new Worker('worker.js', { type: 'module' });
-  const client = connect(worker);
+// One worker for the page; each further editor opens a document of its own on it.
+const first = connect(new Worker('worker.js', { type: 'module' }));
+const editors = Array.from({ length: count }, (_, i) => {
+  const client = i === 0 ? first : first.open();
   const view = new EditorView({
     doc,
     parent,
-    extensions: [lineNumbers(), javascript({ typescript: true }), keymap.of(defaultKeymap), typescript(client)],
+    extensions: [
+      lineNumbers(),
+      javascript({ typescript: true }),
+      keymap.of(defaultKeymap),
+      typescript(client, features),
+    ],
   });
   return { view, client };
 });
@@ -28,7 +37,7 @@ const editors = Array.from({ length: count }, () => {
 const status = document.querySelector('#status') as HTMLElement;
 Promise.all(editors.map(({ client }) => client.ready)).then(
   () => {
-    // From starting the workers until every one answers; the benchmark reads it.
+    // From starting the worker until every document answers; the benchmark reads it.
     Object.assign(globalThis, { readyMs: performance.now() - started });
     status.textContent = 'TypeScript is ready.';
   },
@@ -36,4 +45,4 @@ Promise.all(editors.map(({ client }) => client.ready)).then(
 );
 
 // For the browser checks, and for trying things from the console.
-Object.assign(globalThis, { view: editors[0]?.view, client: editors[0]?.client });
+Object.assign(globalThis, { editors, view: editors[0]?.view, client: editors[0]?.client });
