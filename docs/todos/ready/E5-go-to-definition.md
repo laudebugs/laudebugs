@@ -4,8 +4,8 @@
 |---|---|
 | ID | `E5` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
-| Depends on | E2 |
+| Plan | [plan](../../plans/codemirror-ts-features.md), D5, D7 |
+| Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e5-go-to-definition` |
 | PR title | `feat(codemirror-ts): go to definition` |
@@ -30,37 +30,41 @@ Cmd or Ctrl click, or F12, goes to where a name is defined.
 
 | File | Change |
 |---|---|
-| `src/service.ts`, `protocol.ts`, `client.ts` | a definition request |
-| `src/extensions.ts` | the click and key, and an `onDefinition` option for other documents and libraries |
+| `packages/codemirror-ts/src/service.ts` | `definition(position): { file: string; from: number; to: number }[]` |
+| `packages/codemirror-ts/src/protocol.ts` | the `definition` question |
+| `packages/codemirror-ts/src/serve.ts` | answers it |
+| `packages/codemirror-ts/src/client.ts` | `definition()` |
+| `packages/codemirror-ts/src/extensions.ts` | the click and F12, behind a `definition` option, with `onDefinition(location)` for places outside the editor |
+| `packages/codemirror-ts/bench/check.mjs` | a definition in the same editor |
 
 ## Steps
 
-- [ ] Add the request, returning document name and range.
-- [ ] Select the definition in the same editor.
-- [ ] Hand other places to the option; do nothing without it.
+- [ ] Select a definition in the same document.
+- [ ] Hand library and globals locations to `onDefinition`; never open them.
+- [ ] Do nothing when there is no definition.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 |---|---|
-| A name defined in the same document | Selected and scrolled to |
-| Defined in another document | The option is called with its name and range |
-| Defined in a library file | The option is called; nothing else |
+| Defined in the same document | Selected and scrolled to |
+| Defined in a library or the globals | `onDefinition` is called |
 | Nothing there | The click behaves as usual |
 
 ## Acceptance criteria
 
-Browser checks for the same document and another document.
+Browser check passes, from mouse and keyboard.
 
 ## Tests
 
-Browser checks added to E1's script, plus Vitest for the worker side.
+Vitest for the worker side and the sources; browser checks added to `bench/check.mjs`.
 
 ## Verification
 
 ```sh
 make check
 make test
+pnpm --filter @laudebugs/codemirror-ts check:browser
 ```
 
 ## Release

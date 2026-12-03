@@ -4,8 +4,8 @@
 |---|---|
 | ID | `E7` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-features.md), D2, D5 |
-| Depends on | E4 |
+| Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
+| Depends on | E2c, E4 |
 | ADRs | None |
 | Branch | `feat/e7-auto-imports` |
 | PR title | `feat(codemirror-ts): add imports from suggestions` |
@@ -14,7 +14,7 @@
 
 ## Goal
 
-A suggestion for something exported by another document inserts it with its import.
+A suggestion for something another document of the group exports inserts it with its import.
 
 ## Context
 
@@ -30,36 +30,42 @@ A suggestion for something exported by another document inserts it with its impo
 
 | File | Change |
 |---|---|
-| `src/service.ts` | asks TypeScript for exports of other documents; returns the extra edits of an entry |
-| `src/extensions.ts` | applies the entry and its edits in one transaction |
+| `packages/codemirror-ts/src/service.ts` | `includeCompletionsForModuleExports`, and the extra edits of an entry |
+| `packages/codemirror-ts/src/protocol.ts` | the edits in `details` |
+| `packages/codemirror-ts/src/serve.ts` | answers them |
+| `packages/codemirror-ts/src/client.ts` | passes them on |
+| `packages/codemirror-ts/src/extensions.ts` | an `autoImport` option, off by default; applies entry and edits in one transaction |
+| `packages/codemirror-ts/bench/check.mjs` | accept and undo |
 
 ## Steps
 
-- [ ] Include exports in completions.
-- [ ] Resolve an entry's edits when it is accepted.
-- [ ] Apply them together, so one undo removes both.
+- [ ] Offer exports only with the option on.
+- [ ] Ask for the edits when an entry is accepted.
+- [ ] Apply together, so one undo removes both.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 |---|---|
-| The name is already imported | No second import |
+| Already imported | No second import |
 | The text changed while resolving | Insert the name only |
-| Edits touching another document | Not applied |
+| Edits to another document | Not applied |
+| The option off | No exports offered |
 
 ## Acceptance criteria
 
-Browser check: accept, see the import, undo once.
+Browser check passes.
 
 ## Tests
 
-Browser checks added to E1's script, plus Vitest for the worker side.
+Vitest for the worker side and the sources; browser checks added to `bench/check.mjs`.
 
 ## Verification
 
 ```sh
 make check
 make test
+pnpm --filter @laudebugs/codemirror-ts check:browser
 ```
 
 ## Release
@@ -72,7 +78,7 @@ A `minor` changeset.
 
 ## Risks and open questions
 
-Including exports makes completion lists larger and slower; measure with the bench.
+Applications that cannot run imports, like the blog, must leave it off.
 
 ## Definition of done
 

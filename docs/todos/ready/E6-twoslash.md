@@ -4,8 +4,8 @@
 |---|---|
 | ID | `E6` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
-| Depends on | E2 |
+| Plan | [plan](../../plans/codemirror-ts-features.md), D5, D7 |
+| Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e6-twoslash` |
 | PR title | `feat(codemirror-ts): show twoslash queries` |
@@ -30,14 +30,18 @@ A line comment `// ^?` shows the type of the name above the caret, under the lin
 
 | File | Change |
 |---|---|
-| `src/extensions.ts` | an optional `twoslash` feature |
-| `src/service.ts` | answers several positions in one request |
+| `packages/codemirror-ts/src/service.ts` | `queries(): { at: number; text: string }[]`, finding the comments with TypeScript's scanner |
+| `packages/codemirror-ts/src/protocol.ts` | the `queries` question |
+| `packages/codemirror-ts/src/serve.ts` | answers it, after completions |
+| `packages/codemirror-ts/src/client.ts` | `queries()` |
+| `packages/codemirror-ts/src/extensions.ts` | a `twoslash` option, off by default, drawing the answers as text |
+| `packages/codemirror-ts/bench/check.mjs` | a query that updates |
 
 ## Steps
 
-- [ ] Find the queries from the syntax tree, only in visible lines.
-- [ ] Ask once per change after the pause, for all queries together.
-- [ ] Render as text; shorten long types.
+- [ ] Find the comments in the worker, so no new peer dependency is needed.
+- [ ] Ask once after the pause, for all queries together.
+- [ ] Shorten long types.
 
 ## Edge cases (must be covered)
 
@@ -45,8 +49,8 @@ A line comment `// ^?` shows the type of the name above the caret, under the lin
 |---|---|
 | `// ^?` on the first line | Ignored |
 | A caret past the end of the line above | No annotation |
-| Many queries | One request |
 | The same text inside a string | Ignored |
+| Fifty queries | One request |
 
 ## Acceptance criteria
 
@@ -54,13 +58,14 @@ Seen in the browser; it updates after an edit.
 
 ## Tests
 
-Browser checks added to E1's script, plus Vitest for the worker side.
+Vitest for the worker side and the sources; browser checks added to `bench/check.mjs`.
 
 ## Verification
 
 ```sh
 make check
 make test
+pnpm --filter @laudebugs/codemirror-ts check:browser
 ```
 
 ## Release
@@ -73,7 +78,7 @@ A `minor` changeset.
 
 ## Risks and open questions
 
-Needs the language extension for the syntax tree; say so in the README.
+None.
 
 ## Definition of done
 

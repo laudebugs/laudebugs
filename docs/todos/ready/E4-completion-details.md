@@ -4,8 +4,8 @@
 |---|---|
 | ID | `E4` |
 | Status | `ready` |
-| Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
-| Depends on | E2 |
+| Plan | [plan](../../plans/codemirror-ts-features.md), D5, D7 |
+| Depends on | E2b |
 | ADRs | None |
 | Branch | `feat/e4-completion-details` |
 | PR title | `feat(codemirror-ts): show signature and documentation beside suggestions` |
@@ -30,36 +30,42 @@ The selected suggestion shows its signature, documentation and tags, asked for o
 
 | File | Change |
 |---|---|
-| `src/service.ts`, `protocol.ts`, `client.ts` | a request for one entry's details |
-| `src/extensions.ts` | CodeMirror's `info` for a completion; icons for every kind |
+| `packages/codemirror-ts/src/service.ts` | `details(position, label): { signature, documentation, tags } | null` |
+| `packages/codemirror-ts/src/protocol.ts` | the `details` question |
+| `packages/codemirror-ts/src/serve.ts` | answers it |
+| `packages/codemirror-ts/src/client.ts` | `details()` |
+| `packages/codemirror-ts/src/extensions.ts` | CodeMirror's `info` for a completion, behind a `details` option; icons for every kind |
+| `packages/codemirror-ts/bench/check.mjs` | details of a documented function |
 
 ## Steps
 
-- [ ] Add the details request.
-- [ ] Render it as text, never as HTML.
-- [ ] Drop details that arrive after the selection has moved.
+- [ ] Never ask for every entry: about 300 entries took 100 to 200 ms, one takes under 1 ms.
+- [ ] Render as text, never as HTML.
+- [ ] Drop details that arrive after the selection moved.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 |---|---|
-| Moving down the list quickly | No stale details; one request per shown entry at most |
-| An entry with no documentation | Signature only |
+| Moving down the list quickly | No stale details |
+| No documentation | Signature only |
 | Documentation containing `<script>` | Shown as text |
+| The option off | No request |
 
 ## Acceptance criteria
 
-Seen in the browser for a documented function; no request for entries never selected.
+Seen in the browser; no request for entries never selected.
 
 ## Tests
 
-Browser checks added to E1's script, plus Vitest for the worker side.
+Vitest for the worker side and the sources; browser checks added to `bench/check.mjs`.
 
 ## Verification
 
 ```sh
 make check
 make test
+pnpm --filter @laudebugs/codemirror-ts check:browser
 ```
 
 ## Release
