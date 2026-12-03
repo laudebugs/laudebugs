@@ -393,15 +393,19 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
         return;
       }
       asking = true;
-      do {
-        outdated = false;
-        const found = await signatureAt(client, sync, view);
-        if (gone || !wanted) break;
-        if (outdated || found === undefined) continue;
-        wanted = found !== null;
-        if (found || view.state.field(hint)) view.dispatch({ effects: showHint.of(found) });
-      } while (outdated);
-      asking = false;
+      try {
+        do {
+          outdated = false;
+          const found = await signatureAt(client, sync, view);
+          if (gone || !wanted) break;
+          if (outdated || found === undefined) continue;
+          wanted = found !== null;
+          if (found || view.state.field(hint)) view.dispatch({ effects: showHint.of(found) });
+        } while (outdated);
+      } finally {
+        // Also when a client of the application's own throws.
+        asking = false;
+      }
     };
     return {
       update(update: ViewUpdate) {
@@ -436,11 +440,11 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
   Prec.high(
     keymap.of([
       {
-        key: 'Escape',
-        stopPropagation: true,
-        run(view) {
-          if (!view.state.field(hint)) return false;
+        // Not `key` with `stopPropagation`: CodeMirror would then keep every handled Escape from the page, hint or no.
+        any(view, event) {
+          if (event.key !== 'Escape' || !view.state.field(hint)) return false;
           view.dispatch({ effects: closeHint.of(null) });
+          event.stopPropagation();
           return true;
         },
       },

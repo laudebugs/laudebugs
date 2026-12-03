@@ -393,6 +393,13 @@ async function run(browser, url) {
   const moves = await evaluate("window.asked.filter((q) => q === 'signatureHelp').length");
   check('a burst of cursor moves asks for the hint at most twice', moves >= 1 && moves <= 2, moves);
 
+  await loadDemo(browser, url);
+  await evaluate('window.escapes = 0; view.focus(); view.dispatch({ selection: { anchor: 0, head: 5 } })');
+  await key(...ESCAPE);
+  await sleep(300);
+  const passed = await evaluate('window.escapes');
+  check('with no hint, Escape that another command takes still reaches the page', passed === 1, passed);
+
   await loadDemo(browser, `${url}/?off=signatureHelp`);
   await evaluate(
     'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
