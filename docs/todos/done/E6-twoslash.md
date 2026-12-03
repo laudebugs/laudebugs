@@ -92,11 +92,14 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built with these differences from the table above:
+2026-12-02. Built with these differences from the table above:
 
 - Comments are found with a pattern, and the language service's `getSpanOfEnclosingComment` rules out the same characters in a string, a template or a block comment. A scanner alone would need its own handling of templates.
 - A query counts only on a line of its own.
-- `queries` is optional on `TypeService` and `TypeClient`, and required on what `createTypeService` (`FullTypeService`) and `connect` return, so that code implementing either keeps working.
+- `queries` is optional on `TypeService` and `TypeClient`, so existing implementations keep working; it is required on what `createTypeService` (`FullTypeService`) and `connect` return.
+- The answer is drawn at the end of the comment line, after `^?`, which puts it under the line it describes.
 - The worker coalesces requests for queries as it does error checks, and answers them before a waiting check.
 
-The protocol is 3. Seen in headless Chrome, in a screenshot and four browser checks.
+The protocol is 3. Verified in headless Chrome with five browser checks and a screenshot.
+
+Review found that tidying a type backtracked for seconds on long runs of spaces, that a long run of query comments cost quadratic time, and that an answer could move to another line until the next pause; all three are fixed.

@@ -93,7 +93,7 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built as described, with two findings.
+2026-12-02. Built as described, with two findings.
 
 - A shared `DocumentRegistry` hands the same parsed file to every service that asks for one path at one version, without comparing the text. Two services with a `/main.ts` at version 1 saw one source between them. Each service given a registry now keeps its own files in a folder of its own, and versions the files it shares by their text.
 - A question is superseded as soon as the update arrives, and an update that changes nothing supersedes nothing.

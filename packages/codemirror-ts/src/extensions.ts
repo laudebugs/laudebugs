@@ -197,7 +197,10 @@ const answers = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(shown, transaction) {
     for (const effect of transaction.effects) if (effect.is(showAnswers)) return effect.value;
-    return shown.map(transaction.changes);
+    if (!transaction.docChanged) return shown;
+    // An answer whose comment line is edited goes at once: moved along, it could land on another line.
+    const { changes, startState } = transaction;
+    return shown.update({ filter: (at) => !changes.touchesRange(startState.doc.lineAt(at).from, at) }).map(changes);
   },
   provide: (field) => EditorView.decorations.from(field),
 });

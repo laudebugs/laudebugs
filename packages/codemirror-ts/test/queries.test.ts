@@ -48,6 +48,14 @@ describe('the service', () => {
     expect(texts(source)).toEqual([]);
   });
 
+  it('stays quick with long runs of spaces and of comments', () => {
+    const started = Date.now();
+    expect(texts(`const s = '${' '.repeat(50_000)}' as const;\n//    ^?`)).toHaveLength(1);
+    expect(texts(`const a = 1;\n${'//    ^?\n'.repeat(20_000)}`)).toEqual(['const a: 1']);
+    // Seconds before; a bound this loose only fails if either grows quadratically again.
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
   it('keeps a long type to one line and cuts it off', () => {
     const fields = Array.from({ length: 60 }, (_, i) => `field${i}: number`).join('; ');
     const [answer] = texts(`const big = null! as { ${fields} };\n//    ^?`);
@@ -78,6 +86,29 @@ describe('across the worker', () => {
     const asked = client.queries();
     client.update('const a = 2;\n//    ^?');
     await expect(asked).resolves.toMatchObject([{ text: 'const a: 2' }]);
+    client.dispose();
+  });
+
+  it('answers queries before a waiting error check', async () => {
+    const calls: string[] = [];
+    const client = connected(() => ({
+      update() {},
+      diagnostics() {
+        calls.push('diagnostics');
+        return [];
+      },
+      completions: () => ({ from: 0, to: 0, items: [] }),
+      hover: () => null,
+      queries() {
+        calls.push('queries');
+        return [];
+      },
+      dispose() {},
+    }));
+    await client.ready;
+    calls.length = 0;
+    await Promise.all([client.diagnostics(), client.queries()]);
+    expect(calls).toEqual(['queries', 'diagnostics']);
     client.dispose();
   });
 

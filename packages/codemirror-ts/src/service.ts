@@ -104,6 +104,7 @@ const versionOf = (registry: ts.DocumentRegistry, text: string) => {
 
 // A line comment of its own whose caret points at the line above.
 const QUERY = /^([ \t]*)\/\/[ \t]*\^\?/gm;
+const COMMENT_LINE = /^[ \t]*\/\//;
 const LONGEST_ANSWER = 200;
 // Far longer than any name; searching the whole text before the position grows quadratically on long runs.
 const LONGEST_WORD = 512;
@@ -251,14 +252,22 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
       for (const match of text.matchAll(QUERY)) {
         const start = match.index;
         const slashes = start + (match[1] as string).length;
-        // Not a comment of its own where the same characters sit in a string, a template or a block comment.
-        if (start === 0 || service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
         const above = text.lastIndexOf('\n', start - 2) + 1;
+        // A comment above has nothing to ask about; passing it by also keeps a long run of queries cheap, since
+        // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
+        if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
+        // Not a comment of its own where the same characters sit in a string, a template or a block comment.
+        if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
         const column = match[0].length - 2;
         if (above + column >= lineEnd(above)) continue;
         const info = service.getQuickInfoAtPosition(main, above + column);
         if (!info) continue;
-        const answer = compiler.displayPartsToString(info.displayParts).replace(/\s*\r?\n\s*/g, ' ');
+        // Not one pattern over the whole text: whitespace without a newline would make it backtrack for seconds.
+        const answer = compiler
+          .displayPartsToString(info.displayParts)
+          .split('\n')
+          .map((line) => line.trim())
+          .join(' ');
         found.push({
           at: lineEnd(slashes),
           text: answer.length > LONGEST_ANSWER ? `${answer.slice(0, LONGEST_ANSWER - 1)}…` : answer,

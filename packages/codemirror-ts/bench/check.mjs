@@ -207,6 +207,13 @@ async function run(browser, url) {
   const updated = await until(async () => /readonly \[number, number\]/.test(String(await evaluate(answers))));
   check('the answer follows an edit', !!updated, await evaluate(answers));
 
+  const kept = await evaluate(`(() => {
+    const end = view.state.doc.toString().indexOf('^?') + 2;
+    view.dispatch({ changes: { from: end, insert: '\\n' } });
+    return ${answers}.length;
+  })()`);
+  check('an answer goes at once when its line is edited', kept === 0, kept);
+
   await evaluate(`(() => {
     window.asked.length = 0;
     const many = Array.from({ length: 50 }, (_, i) => 'const n' + i + ' = ' + i + ';\\n//    ^?\\n').join('');
