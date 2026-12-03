@@ -45,7 +45,12 @@ export async function releasePlan({ changesets, packages, registry }) {
 
 export function pendingChangesets(root = '.') {
   const dir = join(root, '.changeset');
-  return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.md') && name !== 'README.md') : [];
+  if (!existsSync(dir)) return [];
+  const pending = readdirSync(dir).filter((name) => name.endsWith('.md') && name !== 'README.md');
+  // Leaving prerelease mode writes versions even with no new changeset.
+  const pre = join(dir, 'pre.json');
+  if (existsSync(pre) && JSON.parse(readFileSync(pre, 'utf8')).mode === 'exit') pending.push('pre.json');
+  return pending;
 }
 
 export function workspacePackages(root = '.') {

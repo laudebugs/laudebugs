@@ -34,3 +34,4 @@ npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) page, read
 - Nothing has been published through the Changesets workflow yet.
 - Both trusted publishers were set up on 2026-12-02 and must each publish within 2 days. `packages/codemirror-ts` does not exist yet, so its publisher may need to be added again.
 - The repository settings in [releasing](../guides/releasing.md) are the owner's.
+- The unused `NPM_TOKEN` secret from the old pipeline still exists; the owner can revoke and delete it.

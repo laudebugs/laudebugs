@@ -11,7 +11,7 @@ The owner asked for publishing to be automatic when packages merge to `main`, ch
 
 ## Decision
 
-A change carries a changeset. On `main`, the release workflow keeps a "Version packages" pull request open with auto-merge on; when it merges, every version npm lacks is published with trusted publishing and tagged. The design follows `buildanagent`'s release workflow, made smaller: no signed-commit step, no fixed version group.
+A change carries a changeset. On `main`, the release workflow keeps a "Version packages" pull request open with auto-merge on; when it merges with no further changeset pending, every version npm lacks is published with trusted publishing and tagged. The design follows `buildanagent`'s release workflow, made smaller: no signed-commit step, no fixed version group.
 
 ## Consequences
 

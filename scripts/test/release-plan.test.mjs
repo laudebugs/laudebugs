@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { distTag, releasePlan } from '../release-plan.mjs';
+import { distTag, pendingChangesets, releasePlan } from '../release-plan.mjs';
 
 const pkg = (version, extra = {}) => ({ dir: 'types', pkg: { name: '@x/types', version, ...extra } });
 const npm = (versions, latest) => async () => ({ versions, latest });
@@ -33,4 +36,13 @@ test('a release lower than latest is refused; one over a placeholder is not', ()
 
 test('a malformed version is refused', () => {
   assert.throws(() => distTag('p', '1.0'), /not a version/);
+});
+
+test('leaving prerelease mode counts as something to version', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plan-'));
+  mkdirSync(join(root, '.changeset'));
+  writeFileSync(join(root, '.changeset', 'README.md'), '');
+  assert.deepEqual(pendingChangesets(root), []);
+  writeFileSync(join(root, '.changeset', 'pre.json'), JSON.stringify({ mode: 'exit' }));
+  assert.deepEqual(pendingChangesets(root), ['pre.json']);
 });
