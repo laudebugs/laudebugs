@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["packages/**", "*.json"]
+    "includes": ["packages/**", "*.json", "!**/CHANGELOG.md"]
   },
   "formatter": {
     "indentStyle": "space",

@@ -20,4 +20,4 @@
 
 ## Releases
 
-A pushed tag `<package folder>-v<version>` publishes that package with npm trusted publishing; see [releasing](../guides/releasing.md) and [ADR 0003](../decisions/0003-publish-from-tags-with-trusted-publishing.md). Merging publishes nothing.
+Changesets and npm trusted publishing: pending changesets open an auto-merging "Version packages" pull request, and its merge publishes and tags. See [releasing](../guides/releasing.md) and [ADR 0004](../decisions/0004-release-with-changesets-on-merge.md).

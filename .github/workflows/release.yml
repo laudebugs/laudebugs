@@ -1,23 +1,24 @@
-# Publishes one package to npm with trusted publishing: no npm token exists. Only a pushed tag such as types-v0.3.0
-# publishes; a manual run rehearses the build and pack and publishes nothing. See docs/guides/releasing.md.
-# npm's trusted publisher names this file and the "release" environment, so renaming either breaks publishing.
+# Releases with Changesets and npm trusted publishing. No npm token exists. See docs/guides/releasing.md.
+#
+# On a push to main:
+# - while changesets are pending, `version` writes the new versions and `version-pr` keeps the "Version packages"
+#   pull request open with auto-merge on;
+# - otherwise every package version npm does not have is packed, published and tagged.
+# A manual run rehearses the plan and the pack, and publishes nothing.
+#
+# npm's trusted publishers name this file and the "release" environment, so renaming either breaks publishing.
 name: release
 
 on:
   push:
-    tags: ["types-v*", "codemirror-ts-v*"]
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: The tag to rehearse, such as types-v0.3.0
-        required: true
 
-permissions:
-  contents: read
+permissions: {}
 
-# One run per tag, never cancelled half way. A shared group would drop a queued release when a newer one arrived.
+# One release at a time, never cancelled half way. A rehearsal waits in its own group.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}
   cancel-in-progress: false
 
 defaults:
@@ -25,48 +26,155 @@ defaults:
     shell: bash
 
 jobs:
-  pack:
-    # Builds and tests with no publish permission, and hands the tarball on.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    permissions:
+      contents: read
     outputs:
-      name: ${{ steps.plan.outputs.name }}
-      version: ${{ steps.plan.outputs.version }}
-      dist_tag: ${{ steps.plan.outputs.dist_tag }}
+      needs_version: ${{ steps.plan.outputs.needs_version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      packages: ${{ steps.plan.outputs.packages }}
     steps:
       - uses: actions/checkout@v7.0.1
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - name: Refuse a tag whose commit is not on main
-        if: github.event_name == 'push'
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - id: plan
+        run: node scripts/release-plan.mjs | tee -a "$GITHUB_OUTPUT"
+
+  # Runs third-party code (pnpm, Changesets), so it only reads, and hands on a patch.
+  version:
+    needs: plan
+    if: github.event_name == 'push' && needs.plan.outputs.needs_version == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      # Recorded before any third-party code runs.
+      - id: base
+        run: echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - run: pnpm install --frozen-lockfile --filter .
+      - run: |
+          pnpm exec changeset version
+          git add -A
+          mkdir -p "$RUNNER_TEMP/version"
+          git diff --cached --binary --no-renames > "$RUNNER_TEMP/version/version.patch"
+          git diff --cached --stat
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: version-patch
+          path: ${{ runner.temp }}/version
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that reads RELEASE_PR_TOKEN. It runs no third-party code, and treats the patch as untrusted: it is
+  # applied to the index only, so the checker that runs is main's.
+  version-pr:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BASE: ${{ needs.version.outputs.base }}
+      BRANCH: changeset-release/main
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7.1.0
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: version-patch, path: "${{ runner.temp }}/version" }
+      - name: Commit the version and check that it changes only versions
+        run: |
+          set -euo pipefail
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$BASE" HEAD
+          git checkout --quiet --detach "$BASE"
+          git apply --cached --binary "$RUNNER_TEMP/version/version.patch"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --no-verify -m "chore(release): version packages"
+          node scripts/version-check.mjs "$BASE" HEAD
+      - name: Push, open or update the pull request, and turn on auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The RELEASE_PR_TOKEN secret is missing (docs/guides/releasing.md)."
+            exit 1
+          fi
+          gh auth setup-git
+          git push --force "https://github.com/$REPO.git" "HEAD:refs/heads/$BRANCH"
+          number=$(gh pr list --repo "$REPO" --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            url=$(gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "chore(release): version packages" \
+              --body "Versions and changelogs from the pending changesets. Merging this publishes them.")
+            number=${url##*/}
+          fi
+          # Without a required gate check, auto-merge would merge before CI ran.
+          required=$(gh api "repos/$REPO/branches/main" \
+            --jq '[.protection.required_status_checks | (.contexts // [])[], (.checks // [])[].context] | any(. == "gate")')
+          if [ "$required" != "true" ]; then
+            echo "::error::main does not require the gate check, so pull request #$number is left for you to merge."
+            exit 1
+          fi
+          gh pr merge "$number" --repo "$REPO" --auto --squash
+
+  # Builds, tests and packs with a read-only token.
+  pack:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' || needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@v6.1.1
       # No dependency cache in a release job.
       - uses: actions/setup-node@v7.1.0
         with: { node-version-file: .nvmrc, package-manager-cache: false }
-      - id: plan
-        env:
-          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
-        run: node scripts/release-plan.mjs "$TAG" | tee -a "$GITHUB_OUTPUT"
       - run: pnpm install --frozen-lockfile
       - run: make check
       - run: make test
       - env:
-          NAME: ${{ steps.plan.outputs.name }}
+          PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
+          set -euo pipefail
           mkdir -p out
-          pnpm --filter "$NAME" pack --pack-destination "$GITHUB_WORKSPACE/out"
-          tar -tzf out/*.tgz
+          : > out/publish.tsv
+          jq -r '.[] | [.dir, .name, .version, .distTag] | @tsv' <<<"$PACKAGES" | while IFS=$'\t' read -r dir name version dist_tag; do
+            # One folder per package, so the tarball is whatever lands in it: pnpm's output also carries the build's.
+            dest=$(mktemp -d)
+            pnpm --filter "$name" pack --pack-destination "$dest"
+            file=$(ls "$dest"/*.tgz)
+            tar -tzf "$file"
+            mv "$file" out/
+            printf '%s\t%s\t%s\t%s\t%s\n' "$(basename "$file")" "$name" "$version" "$dist_tag" "$dir-v$version" >> out/publish.tsv
+          done
+          cat out/publish.tsv
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: package
-          path: out/*.tgz
+          name: packages
+          path: out
           if-no-files-found: error
           retention-days: 7
 
+  # Holds the publish permission, so it checks out and installs nothing from the repository.
   publish:
-    # Holds the publish permission, so it checks out and installs nothing from the repository.
-    needs: pack
-    if: github.event_name == 'push'
+    needs: [plan, pack]
+    if: github.event_name == 'push' && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: release
@@ -75,9 +183,36 @@ jobs:
       id-token: write
     steps:
       - uses: actions/download-artifact@v8.0.2
-        with: { name: package, path: out }
+        with: { name: packages, path: out }
       - uses: actions/setup-node@v7.1.0
         with: { node-version: 24, package-manager-cache: false }
+      # A rerun after a partial failure skips what already reached npm.
+      - run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r file name version dist_tag _; do
+            if [ -n "$(npm view "$name@$version" version 2>/dev/null || true)" ]; then
+              echo "$name@$version is already on npm"
+              continue
+            fi
+            npm publish "./out/$file" --access public --tag "$dist_tag"
+          done < out/publish.tsv
+
+  # Records each release as a tag. A tag made with the run's own token starts no workflow.
+  tag:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: packages, path: out }
       - env:
-          DIST_TAG: ${{ needs.pack.outputs.dist_tag }}
-        run: npm publish ./out/*.tgz --access public --tag "$DIST_TAG"
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r _ _ _ _ tag; do
+            gh api "repos/$REPO/git/ref/tags/$tag" >/dev/null 2>&1 && continue
+            gh api "repos/$REPO/git/refs" --raw-field "ref=refs/tags/$tag" --raw-field "sha=$GITHUB_SHA" >/dev/null
+          done < out/publish.tsv
