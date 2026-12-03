@@ -6,6 +6,7 @@ export {
   type Completion,
   type CompletionName,
   type Completions,
+  createTypeProject,
   createTypeService,
   type Definition,
   type Details,
@@ -14,6 +15,7 @@ export {
   type Hover,
   type Query,
   type SignatureHelp,
+  type TypeProject,
   type TypeService,
   type TypeServiceOptions,
 } from './service.js';

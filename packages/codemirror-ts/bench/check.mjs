@@ -546,6 +546,44 @@ async function run(browser, url) {
     check("and a suggestion's details", /^Signature: .*toFixed/.test(about ?? ''), about);
   }
 
+  await loadDemo(browser, `${url}/?linked&on=twoslash`);
+  {
+    // Both are checked once; the importer is then left alone.
+    await sleep(900);
+    const errors = (i) => evaluate(`editors[${i}].view.dom.querySelectorAll('.cm-lintRange-error').length`);
+    const answers = () => evaluate("editors[1].view.dom.querySelector('.cm-ts-query')?.textContent ?? ''");
+    const before = { errors: await errors(1), answer: await answers() };
+    check(
+      'an editor imports from another of its group',
+      before.errors === 0 && /const seen: number/.test(before.answer),
+      before,
+    );
+
+    const retype = (from, to) =>
+      evaluate(`(() => {
+        const { view } = editors[0];
+        const at = view.state.doc.toString().indexOf(${JSON.stringify(from)});
+        view.dispatch({ changes: { from: at, to: at + ${JSON.stringify(from)}.length, insert: ${JSON.stringify(to)} } });
+      })()`);
+    await retype('number = 1', "string = '1'");
+    const broke = await until(async () => (await errors(1)) > 0, 5000);
+    check('a change to the file it imports updates its errors while it is idle', !!broke, await errors(1));
+
+    await retype('price:', 'prize:');
+    await retype('prize:', 'price:');
+    await retype("string = '1'", 'number = 3');
+    const mended = await until(async () => (await errors(1)) === 0, 5000);
+    check('and clears them when the other is put right', !!mended, await errors(1));
+
+    await retype('number = 3', "string = '3'");
+    const asked = await until(async () => /const seen: string/.test(await answers()), 5000);
+    check('its queries are answered again too', !!asked, await answers());
+    await evaluate('window.asked.length = 0');
+    await sleep(1200);
+    const quiet = await evaluate('window.asked.length');
+    check('and then nothing more is asked', quiet === 0, quiet);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

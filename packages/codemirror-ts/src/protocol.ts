@@ -35,11 +35,12 @@ export interface Results {
 export type Question = keyof Results;
 
 /** Raised with every change to the messages: a page can meet a worker script cached from another version. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 
 /** `doc` says which document is meant. Document 0 is there from the start. */
 export type ToWorker =
-  | { type: 'open'; doc: number }
+  /** Documents opened into the same group are files of one project, by their names. */
+  | { type: 'open'; doc: number; group?: { group: string; name: string } }
   | { type: 'close'; doc: number }
   | { type: 'update'; doc: number; source: string }
   /** `entry` names the completion a `details` question is about. */
@@ -49,6 +50,8 @@ export type ToWorker =
 export type FromWorker =
   | { type: 'ready'; protocol: number }
   | { type: 'opened'; doc: number }
+  /** Another file of the document's group changed, came or went, so what was said about this one may not hold. */
+  | { type: 'stale'; doc: number }
   /** Without `doc`, nothing in the worker can be used. */
   | { type: 'failed'; doc?: number; error: string }
   | { type: 'answer'; id: number; result: Results[Question] }

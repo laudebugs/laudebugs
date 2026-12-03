@@ -7,17 +7,31 @@ import {
   type ToWorker,
   timers,
 } from './protocol.js';
-import type { TypeService } from './service.js';
+import type { TypeProject, TypeService } from './service.js';
 
 export interface ServeOptions {
+  /**
+   * Makes the project of a group of documents, which import one another; called when a group's first document opens.
+   * Without it, documents cannot be grouped.
+   */
+  createProject?: (group: string) => TypeProject | Promise<TypeProject>;
   /** Runs the next waiting job after messages that have already arrived. For tests. */
   defer?: (run: () => void) => void;
 }
 
 type Ask = Extract<ToWorker, { type: 'ask' }>;
 
+/** The documents opened into one group, and the project they are files of. */
+interface Group {
+  readonly name: string;
+  members: number;
+  project?: Promise<TypeProject>;
+}
+
 interface Document {
   readonly id: number;
+  /** Absent in a document of its own. */
+  readonly grouped?: { group: Group; file: string };
   service?: TypeService;
   source: string;
   failure?: string;
@@ -44,7 +58,7 @@ const warm = (service: TypeService) => {
 
 /**
  * The worker side. `create` is the application's, so it chooses TypeScript and the libraries; it is called once for
- * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
+ * each document outside a group. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
  * Questions are answered one at a time, those about a position (completions, hovers, details, signature help and definitions) first,
@@ -56,7 +70,45 @@ const warm = (service: TypeService) => {
 export function serve(port: Port, create: () => TypeService | Promise<TypeService>, options: ServeOptions = {}) {
   const defer = options.defer ?? ((run: () => void) => void timers.setTimeout(run, 0));
   const send = (message: FromWorker) => port.postMessage(message);
-  const blank = (id: number): Document => ({ id, source: '', questions: [], checks: [], queries: [] });
+  const blank = (id: number, grouped?: Document['grouped']): Document => ({
+    id,
+    grouped,
+    source: '',
+    questions: [],
+    checks: [],
+    queries: [],
+  });
+  const groups = new Map<string, Group>();
+
+  const join = (name: string) => {
+    const group = groups.get(name) ?? { name, members: 0 };
+    groups.set(name, group);
+    group.members++;
+    return group;
+  };
+
+  /** The last document to leave takes the project with it, made or still being made. */
+  const leave = (group: Group) => {
+    if (--group.members > 0) return;
+    groups.delete(group.name);
+    group.project?.then(
+      (project) => project.dispose(),
+      () => {},
+    );
+  };
+
+  const projectOf = (group: Group) => {
+    const { createProject } = options;
+    if (!createProject) throw new Error('serve was given no createProject, so documents cannot be grouped');
+    if (!group.project) {
+      group.project = Promise.resolve(group.name).then(createProject);
+      // A project that could not be made is tried again for the next document.
+      group.project.catch(() => {
+        group.project = undefined;
+      });
+    }
+    return group.project;
+  };
   /** Work about the whole source: it waits for the questions about a position. */
   const background = (document: Document) => document.checks.length > 0 || document.queries.length > 0;
 
@@ -150,10 +202,24 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     schedule();
   }
 
+  /** Says that what was said about the other files of a document's group may no longer hold. */
+  const outdate = (changed: Document) => {
+    if (!changed.grouped) return;
+    for (const other of waiting()) {
+      if (other !== changed && other.grouped?.group === changed.grouped.group) send({ type: 'stale', doc: other.id });
+    }
+  };
+
   /** Makes the document's service, unless the document or the worker has gone meanwhile. */
   const equip = async (document: Document, first: boolean) => {
-    const made = await create();
-    if (disposed || documents.get(document.id) !== document) return made.dispose();
+    const gone = () => disposed || documents.get(document.id) !== document;
+    let made: TypeService;
+    if (document.grouped) {
+      const project = await projectOf(document.grouped.group);
+      if (gone()) return;
+      made = project.file(document.grouped.file);
+    } else made = await create();
+    if (gone()) return made.dispose();
     try {
       if (first) warm(made);
       made.update(document.source);
@@ -164,9 +230,9 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     document.service = made;
   };
 
-  const open = (id: number) => {
+  const open = (id: number, into?: { group: string; name: string }) => {
     if (documents.has(id)) return;
-    const document = blank(id);
+    const document = blank(id, into && { group: join(into.group), file: into.name });
     documents.set(id, document);
     // After the first, so that it finds the libraries already loaded, and so that `ready` is said before `opened`.
     started.then(async () => {
@@ -179,6 +245,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
       }
       if (documents.get(id) !== document || disposed) return;
       send({ type: 'opened', doc: id });
+      outdate(document);
       schedule();
     });
   };
@@ -189,6 +256,9 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     documents.delete(id);
     refuse(document, 'the document was closed');
     document.service?.dispose();
+    if (!document.grouped) return;
+    if (document.service) outdate(document);
+    leave(document.grouped.group);
   };
 
   const update = (document: Document, source: string) => {
@@ -199,8 +269,9 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     try {
       document.service?.update(source);
     } catch (error) {
-      breakDown(document, describeError(error));
+      return breakDown(document, describeError(error));
     }
+    if (document.service) outdate(document);
   };
 
   const ask = (data: Ask) => {
@@ -224,11 +295,14 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     else if (data.type === 'update') {
       const document = documents.get(data.doc);
       if (document && !document.failure) update(document, data.source);
-    } else if (data.type === 'open') open(data.doc);
+    } else if (data.type === 'open') open(data.doc, data.group);
     else if (data.type === 'close') close(data.doc);
     else if (data.type === 'dispose') {
       disposed = true;
-      for (const document of documents.values()) document.service?.dispose();
+      for (const document of documents.values()) {
+        document.service?.dispose();
+        if (document.grouped) leave(document.grouped.group);
+      }
       documents.clear();
     }
   };

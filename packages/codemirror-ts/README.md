@@ -146,6 +146,29 @@ Documents cannot import one another.
 
 **Start the worker early.** Readers wait mostly for TypeScript to download, so call `new Worker` and `connect`, together, before an editor is needed: when the page is idle, or when an editor comes near the screen.
 
+## Documents that import each other
+
+Documents are apart unless opened into a group. Those of one group are files of one project, and import each other by name:
+
+```ts
+// In the worker
+import { collectLibs, createTypeProject, createTypeService, serve } from '@laudebugs/codemirror-ts';
+
+serve(self, async () => createTypeService(await options()), {
+  createProject: async () => createTypeProject(await options()),
+});
+```
+
+```ts
+// In the page
+const prices = client.open({ group: 'post-1', name: 'prices.ts' });
+const main = client.open({ group: 'post-1', name: 'main.ts' }); // import { price } from './prices';
+```
+
+Here `options` is your function returning what `createTypeService` takes. Give each editor its own client, as for any other; the client `connect` returned is in no group. When one document changes, opens or closes, the editors of the others in its group check their errors and answer their `// ^?` comments again after `errorDelayMs`. Without CodeMirror, `client.onStale(listener)` says when. A name is used once in a group; a second document asking for it is refused. `declare global` reaches the group and no further. Go to definition on an imported name calls `onDefinition` with the other file's name.
+
+Without a worker, `createTypeProject(options).file('prices.ts')` returns a service for that file; disposing of it removes the file.
+
 ## The worker and its client
 
 TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `details`, `signatureHelp`, `definition`, `hover`, `queries`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.

@@ -44,6 +44,11 @@ export interface TypeClient {
   /** Where the name at a position is defined. Optional, for a client of your own. */
   definition?(position: number): Promise<Definition[]>;
   /**
+   * Calls `listener` when a file this document may import changes, comes or goes, so that errors are worth asking for
+   * again. Returns how to stop. Only a document in a group hears of any. Optional, for a client of your own.
+   */
+  onStale?(listener: () => void): () => void;
+  /**
    * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
    * services and ends every client opened from it. Ending the worker is the caller's.
    */
@@ -56,11 +61,15 @@ export interface WorkerClient extends TypeClient {
   details(position: number, entry: CompletionName): Promise<Details | null>;
   signatureHelp(position: number): Promise<SignatureHelp | null>;
   definition(position: number): Promise<Definition[]>;
+  onStale(listener: () => void): () => void;
   /**
    * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
    * the document cannot be had, as after dispose, the new client's `ready` and every request reject.
+   *
+   * Documents opened into the same `group` can import one another by `name`, such as `./other` for `other.ts`. The
+   * worker's `serve` must be given `createProject`. The client `connect` returned is in no group.
    */
-  open(): WorkerClient;
+  open(into?: { group: string; name: string }): WorkerClient;
 }
 
 interface Pending {
@@ -79,6 +88,7 @@ interface Document {
   readonly ready: Promise<void>;
   failure?: Error;
   disposed: boolean;
+  readonly listeners: Set<() => void>;
   becomeReady(): void;
   fail(reason: string): void;
 }
@@ -120,6 +130,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       details: refuse,
       signatureHelp: refuse,
       definition: refuse,
+      onStale: () => () => {},
       open: () => refusedClient(reason),
       dispose() {},
     };
@@ -136,6 +147,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       id,
       ready,
       disposed: false,
+      listeners: new Set(),
       becomeReady() {
         timers.clearTimeout(timer);
         settle.resolve(undefined);
@@ -179,7 +191,9 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       isReady = true;
       first.becomeReady();
     } else if (data.type === 'opened') documents.get(data.doc)?.becomeReady();
-    else if (data.type === 'failed') {
+    else if (data.type === 'stale') {
+      for (const listener of documents.get(data.doc)?.listeners ?? []) listener();
+    } else if (data.type === 'failed') {
       const reason = `the TypeScript worker failed: ${data.error}`;
       if (data.doc === undefined) failAll(reason);
       else documents.get(data.doc)?.fail(reason);
@@ -228,12 +242,12 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     }
   };
 
-  const open = (from: Document): WorkerClient => {
+  const open = (from: Document, into?: { group: string; name: string }): WorkerClient => {
     if (from.disposed || first.disposed) return refusedClient('the TypeScript client was disposed');
     if (broken !== undefined) return refusedClient(broken);
     const document = makeDocument(++nextDoc);
     try {
-      post({ type: 'open', doc: document.id });
+      post({ type: 'open', doc: document.id, group: into });
     } catch (error) {
       document.fail(describeError(error));
     }
@@ -268,7 +282,11 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     details: (position, entry) => ask(document, 'details', position, entry),
     signatureHelp: (position) => ask(document, 'signatureHelp', position),
     definition: (position) => ask(document, 'definition', position),
-    open: () => open(document),
+    onStale(listener) {
+      document.listeners.add(listener);
+      return () => void document.listeners.delete(listener);
+    },
+    open: (into) => open(document, into),
     dispose: () => dispose(document),
   });
 
