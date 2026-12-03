@@ -1,0 +1,45 @@
+{
+  "name": "@laudebugs/codemirror-ts",
+  "version": "0.1.0-alpha.0",
+  "description": "TypeScript diagnostics, completions and hover types for CodeMirror, from files held in memory.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laudebugs/laudebugs.git",
+    "directory": "packages/codemirror-ts"
+  },
+  "keywords": [
+    "codemirror",
+    "typescript",
+    "language-service",
+    "autocomplete"
+  ],
+  "author": "laudebugs",
+  "license": "MIT",
+  "homepage": "https://github.com/laudebugs/laudebugs/tree/main/packages/codemirror-ts",
+  "bugs": {
+    "url": "https://github.com/laudebugs/laudebugs/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.5.0 <7"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "pnpm run build"
+  }
+}

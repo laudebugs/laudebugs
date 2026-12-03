@@ -40,12 +40,16 @@ The service runs behind `postMessage`, and the page talks to it through a promis
 - [ ] Define the messages with an id on each request.
 - [ ] Implement both sides against a minimal port interface.
 - [ ] Test them over a Node `MessageChannel`.
+- [ ] Warm the service up when it starts: run one completion and one error check before the first request.
+- [ ] Let completions go ahead of a waiting error check, and keep only the newest error check waiting.
+- [ ] Add a `bench` script that prints the times of the first and later requests, run by hand before a release. No timing assertion runs in CI.
 
 ## Edge cases (must be covered)
 
 | Input | Expected |
 |---|---|
 | Replies arriving out of order | Each promise gets its own reply |
+| A burst of edits, each asking for errors | One error check runs for the burst, after any waiting completion |
 | The service throws | That request rejects; later requests still work |
 | `dispose` with requests pending | They reject; nothing hangs |
 | `create` throws or rejects | `serve` reports it; requests reject with that reason |
