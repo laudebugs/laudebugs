@@ -1,11 +1,11 @@
 # codemirror-ts: projects with folders and linked packages
 
-- **Status:** In progress
+- **Status:** Done
 - **Date:** 2026-12-03
 - **Baseline:** `main` at `66b6f40` (`@laudebugs/codemirror-ts` 0.11.0), inspected 2026-12-03
 - **Asked for by:** the owner, in [issue #50](https://github.com/laudebugs/laudebugs/issues/50)
 - **Builds on:** [codemirror-ts-features](codemirror-ts-features.md), D6 and E9a
-- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/done/F2-links.md), [F3](../todos/ready/F3-linked-project-check.md)
+- **Todos:** [F1](../todos/done/F1-files-by-path.md), [F2](../todos/done/F2-links.md), [F3](../todos/done/F3-linked-project-check.md)
 
 ## 1. Goal
 
@@ -26,7 +26,7 @@ Observed with the published 0.11.0 on 2026-12-03: `import "./lib/check.ts"` is u
 
 Its types pack ([source-pack.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/source-pack.ts)) is file text by absolute virtual path, a map from each linked path to its real path, and compiler options. Built on 2026-12-03 from a local checkout at `cd472f0f` for 7 examples of `packages/harness/examples`: 594 files, 6.6 million characters, 71 library files, 2 JSON files besides `package.json`, and 31 links. Most link a file to a file; the links of `@buildanagent/agent-safety` and `@types/node` are of folders, and those packages' `package.json` files are held only at the linked path. The options set `allowImportingTsExtensions`, `resolveJsonModule`, `customConditions`, `typeRoots` and `types: ["node"]`.
 
-Throwaway scripts gave TypeScript 6.0.3 that pack through a host shaped as below (libraries as roots, `noLib`, `types: []`, `globals` referencing `@types/node` by its real path), with all 226 of its TypeScript sources that are not declarations as roots:
+Throwaway scripts gave TypeScript 6.0.3 that pack through a host shaped as below (libraries as roots, `noLib`, `types: []`, `globals` referencing `@types/node` by its real path), with the 226 TypeScript sources under its `packages/` that are not declarations as roots:
 
 | Host | Diagnostics in those sources |
 |---|---|
@@ -68,7 +68,11 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 
 ## 6. Risks and open questions
 
-- Compiler options that hold paths, such as `paths` or `typeRoots`, are not rewritten. With a shared registry each service keeps its files in a folder of its own, so an absolute path in an option would miss. `typeRoots` does nothing while `types` is empty.
+- Compiler options that hold paths, such as `paths` or `typeRoots`, are not rewritten. With a shared registry each service keeps its files in a folder of its own, so an absolute path in an option would miss. `typeRoots` adds no types by itself while `types` is empty, though `/// <reference types>` still looks there.
 - Checking all of the pack's sources took about 6 s and 295 MB of heap in Node (the plan review's measurement). A browser has not been timed; F3 does that.
 - Documents of one group are checked again when any of them changes, whether or not they import it.
 - An adapter is still needed in buildanagent: relative paths, the libraries passed as `libs`, the options the package forces dropped, the `globals` reference, its completion filter, and one group for a page's examples. Changing buildanagent is outside this plan.
+
+## 7. Outcome
+
+2026-12-03. F1 to F3 are done. Every non-declaration source of the pack, opened in one project, has no diagnostics, and in headless Chrome the first example's check took about half a second ([report](../research/codemirror-ts-linked-project/README.md)). Reviews changed two things above: a file supplied only under a link counts as being at its real path (D3), and no part of a path may begin with `~` (D2). buildanagent still needs its adapter; as run, it need not drop the pack's options, and keeps a group per example over one shared project, unlike section 6.

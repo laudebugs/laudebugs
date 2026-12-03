@@ -213,6 +213,56 @@ service.diagnostics(); // []
 - A linked package finds its own dependencies from its real folder, and `definition` returns real paths.
 - A document cannot be under a link. `createTypeService` and `createTypeProject` throw for a link that leads back to itself, starts a chain of more than 40 links, or ends at a library or `globals.d.ts`.
 
+## A whole project
+
+To type-check the sources of a repository, such as examples that import its own packages, supply its files at their paths, and its links as `links`, and open each source in one project.
+
+**Ambient types.** `compilerOptions.types` is always empty, so bring declarations such as Node's in through `globals`. Write `/// <reference types="node" />` for types supplied at `node_modules/@types/node`, and `/// <reference path="…" />` with the real path for types anywhere else:
+
+```ts
+const types = 'repo/node_modules/@types/node/index.d.ts';
+const project = createTypeProject({
+  ts,
+  libs,
+  files: new Map([
+    [types, 'declare const process: { env: Record<string, string | undefined> };'],
+    ['repo/examples/a.ts', 'export const home = process.env.HOME;'],
+  ]),
+  globals: `/// <reference path="${types}" />`,
+});
+project.file('repo/examples/a.ts').diagnostics(); // []
+```
+
+**One project.** A project parses each supplied file once. Separate services each parse their own copy of the supplied files, even with one registry. Where your page opens sources in many groups, `createProject` can still give them all one project:
+
+```ts
+const shared = createTypeProject(await options()); // `options` is your function, as above
+
+serve(self, async () => createTypeService(await options()), {
+  // The page names each document by its source's path; serve disposes of each one's service when it closes.
+  createProject: () => ({ file: (name) => shared.file(name), dispose() {} }),
+});
+```
+
+A name can then be open once on the whole page. All the groups are then files of one project: a document can import one in another group, is offered its exports as suggestions to import, and sees its `declare global`. Documents of one group are told when another of them changes, opens, closes or adds a file; documents of other groups are not told. Open documents that import each other into one group.
+
+**Fewer suggestions.** To choose what is offered, wrap the service. Each completion has TypeScript's sort key, `sortText`: names the source declares or imports, and members of a value, sort before `'15'`; globals and keywords are `'15'`; suggestions to import sort after it and have a `source`. A deprecated name's key begins with `z`. The wrapper below keeps all but globals and keywords:
+
+```ts
+const near = <S extends TypeService>(view: S): S => ({
+  ...view,
+  completions(position, options) {
+    const found = view.completions(position, options);
+    return {
+      ...found,
+      items: found.items.filter((item) => item.sortText.replace(/^z/, '') < '15' || item.source !== undefined),
+    };
+  },
+});
+
+// In `createProject` above: file: (name) => near(shared.file(name))
+```
+
 ## Types of packages
 
 An import of a package is an error until the service has the package's types. Nothing is fetched: your application supplies the files, as declaration files and `package.json` files at paths under `node_modules/`.

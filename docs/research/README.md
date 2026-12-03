@@ -15,6 +15,7 @@ Add each topic below in the same PR.
 
 | Topic | Summary |
 |---|---|
+| [codemirror-ts-linked-project](codemirror-ts-linked-project/README.md) | A buildanagent types pack typed by `@laudebugs/codemirror-ts` in Node and headless Chrome |
 
 ## Cite, date, and say what was not verified
 

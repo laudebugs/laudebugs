@@ -647,6 +647,23 @@ async function run(browser, url) {
     check('a path that is not relative is refused', /relative/.test(refused), refused);
   }
 
+  {
+    const found = await evaluate(`(async () => {
+      const document = client.open({ group: 'folders', name: 'examples/a.ts' });
+      document.update("import { price } from 'shop';\\nimport { sum } from './lib/sum';\\nconst total: string = sum(price, 1);");
+      const diagnostics = await document.diagnostics();
+      const [definition] = await document.definition(22);
+      document.dispose();
+      return { codes: diagnostics.map((item) => item.code), file: definition?.file };
+    })()`);
+    check(
+      'a source in a folder imports a file in a folder below it and a linked package',
+      found.codes.join() === '2322',
+      found,
+    );
+    check('and a definition through the link names the real path', found.file === 'store/shop/index.d.ts', found);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

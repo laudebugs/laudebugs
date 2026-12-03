@@ -98,4 +98,4 @@ Resolution asks about many paths that do not exist; looking up links must cost l
 
 2026-12-03. Built as planned, with one change from review: a file supplied only under a link counts as being at the real path, so that TypeScript loads each module once. Following stops after 40 links.
 
-A throwaway Node script, not committed, gave the built package a types pack from a local buildanagent checkout (plan, section 2), with its `@types/node` named by real path in `globals`. Its 226 TypeScript sources, opened in one project, had no diagnostics with `links` and 279 without.
+A throwaway Node script, not committed, gave the built package a types pack from a local buildanagent checkout (plan, section 2), with its `@types/node` named by real path in `globals`. The 226 TypeScript sources under its `packages/`, opened in one project, had no diagnostics with `links` and 279 without.
