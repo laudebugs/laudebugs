@@ -64,7 +64,7 @@ client.dispose();
 worker.terminate();
 ```
 
-- **One client and worker per editor.** A worker holds one source. A second editor on the same client gets no answers.
+- **One client and worker per editor.** A client speaks of one source. A second editor on the same client gets no answers.
 - The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
@@ -108,6 +108,18 @@ createTypeService({
 
 Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules.
 
+## Several services
+
+Services given one registry parse each library once between them. Each still sees only its own source and globals.
+
+```ts
+const registry = ts.createDocumentRegistry(true);
+const first = createTypeService({ ts, libs, registry });
+const second = createTypeService({ ts, libs, registry });
+```
+
+`serve` calls `create` once for each document a worker is asked to hold, so make the registry and fetch the libraries outside it. The client so far speaks of one document.
+
 ## The worker and its client
 
 TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`.
@@ -116,6 +128,8 @@ Call `serve` while the worker script first runs, with no `await` before it, or e
 
 - The service is warmed up before the client's `ready` resolves.
 - Completions and hovers are answered before a waiting error check.
+- One still waiting when the source changes comes back empty, since its position no longer means anything.
+- The page and the worker script must come from the same version; the client refuses another.
 - Only one error check waits at a time; further requests join it and get its answer, about the newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
 - If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), every request rejects. Every request also rejects if the service fails to start or to take an update, or the worker raises an error before it is ready. Dispose of that client and connect to a new worker.
 

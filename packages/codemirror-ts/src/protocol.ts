@@ -21,15 +21,25 @@ export interface Results {
 
 export type Question = keyof Results;
 
+/** Raised with every change to the messages: a page can meet a worker script cached from another version. */
+export const PROTOCOL = 2;
+
+/** `doc` says which document is meant. Document 0 is there from the start. */
 export type ToWorker =
-  | { type: 'update'; source: string }
-  | { type: 'ask'; id: number; question: Question; position: number }
+  | { type: 'open'; doc: number }
+  | { type: 'close'; doc: number }
+  | { type: 'update'; doc: number; source: string }
+  | { type: 'ask'; doc: number; id: number; question: Question; position: number }
   | { type: 'dispose' };
 
 export type FromWorker =
-  | { type: 'ready' }
-  | { type: 'failed'; error: string }
+  | { type: 'ready'; protocol: number }
+  | { type: 'opened'; doc: number }
+  /** Without `doc`, nothing in the worker can be used. */
+  | { type: 'failed'; doc?: number; error: string }
   | { type: 'answer'; id: number; result: Results[Question] }
+  /** The document changed before the question was reached, so its position no longer means anything. */
+  | { type: 'answer'; id: number; superseded: true }
   | { type: 'error'; id: number; error: string };
 
 export const describeError = (error: unknown) => (error instanceof Error ? error.message : String(error));

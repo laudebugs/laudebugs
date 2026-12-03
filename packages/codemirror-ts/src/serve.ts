@@ -1,4 +1,12 @@
-import { describeError, type FromWorker, type Port, type ToWorker, timers } from './protocol.js';
+import {
+  describeError,
+  type FromWorker,
+  type Port,
+  PROTOCOL,
+  type Results,
+  type ToWorker,
+  timers,
+} from './protocol.js';
 import type { TypeService } from './service.js';
 
 export interface ServeOptions {
@@ -8,8 +16,21 @@ export interface ServeOptions {
 
 type Ask = Extract<ToWorker, { type: 'ask' }>;
 
+interface Document {
+  readonly id: number;
+  service?: TypeService;
+  source: string;
+  failure?: string;
+  /** Completions and hovers waiting to be answered. */
+  questions: Ask[];
+  /** Requests for an error check; they all receive the answer of one. */
+  checks: number[];
+}
+
 // A first completion and error check cost far more than later ones, so they are paid before anyone asks.
 const WARM_UP = 'const warmUp = 1;\nwarmUp.';
+// With an error check waiting, this many questions are answered at most before it gets its turn.
+const QUESTIONS_BEFORE_A_CHECK = 4;
 
 const warm = (service: TypeService) => {
   service.update(WARM_UP);
@@ -18,33 +39,53 @@ const warm = (service: TypeService) => {
 };
 
 /**
- * The worker side. `create` is the application's, so it chooses TypeScript and the libraries. Call this while the
+ * The worker side. `create` is the application's, so it chooses TypeScript and the libraries; it is called once for
+ * each document. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
- * Questions are answered one at a time, completions and hovers first. Only one error check ever waits: further
- * requests for one join it and receive the same answer, about the newest source.
+ * Questions are answered one at a time, completions and hovers first, and documents take turns. Only one error check
+ * per document ever waits: further requests for one join it and receive the same answer, about the newest source. A
+ * completion or hover still waiting when its document changes is answered as superseded.
  */
 export function serve(port: Port, create: () => TypeService | Promise<TypeService>, options: ServeOptions = {}) {
   const defer = options.defer ?? ((run: () => void) => void timers.setTimeout(run, 0));
   const send = (message: FromWorker) => port.postMessage(message);
+  const blank = (id: number): Document => ({ id, source: '', questions: [], checks: [] });
 
-  let service: TypeService | undefined;
+  // In the order they will next be served.
+  const documents = new Map<number, Document>([[0, blank(0)]]);
   let failure: string | undefined;
-  let source = '';
   let disposed = false;
   let scheduled = false;
-  const questions: Ask[] = [];
-  let checks: number[] = [];
+  let questionsInARow = 0;
+  let started: Promise<void>;
+
+  const waiting = () => [...documents.values()].filter((document) => document.service && !document.failure);
 
   const schedule = () => {
-    if (scheduled || disposed || !service || (questions.length === 0 && checks.length === 0)) return;
+    if (scheduled || disposed || failure !== undefined) return;
+    if (!waiting().some((document) => document.questions.length > 0 || document.checks.length > 0)) return;
     scheduled = true;
     defer(work);
   };
 
-  const answer = (ids: number[], run: (current: TypeService) => Extract<FromWorker, { type: 'answer' }>['result']) => {
+  const refuse = (document: Document, reason: string) => {
+    for (const id of [...document.questions.map((question) => question.id), ...document.checks]) {
+      send({ type: 'error', id, error: reason });
+    }
+    document.questions = [];
+    document.checks = [];
+  };
+
+  const breakDown = (document: Document, reason: string) => {
+    document.failure = reason;
+    send({ type: 'failed', doc: document.id, error: reason });
+    refuse(document, reason);
+  };
+
+  const answer = (ids: number[], run: () => Results[keyof Results]) => {
     try {
-      const result = run(service as TypeService);
+      const result = run();
       for (const id of ids) send({ type: 'answer', id, result });
     } catch (error) {
       for (const id of ids) send({ type: 'error', id, error: describeError(error) });
@@ -54,57 +95,119 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
   function work() {
     scheduled = false;
     if (disposed) return;
-    const next = questions.shift();
-    if (next) {
-      const { question, position } = next;
-      answer([next.id], (current) => (question === 'hover' ? current.hover(position) : current.completions(position)));
-    } else if (checks.length > 0) {
-      const waiting = checks;
-      checks = [];
-      answer(waiting, (current) => current.diagnostics());
+    const ready = waiting();
+    const asking = ready.find((document) => document.questions.length > 0);
+    const checking = ready.find((document) => document.checks.length > 0);
+    let served: Document | undefined;
+    if (asking && (!checking || questionsInARow < QUESTIONS_BEFORE_A_CHECK)) {
+      served = asking;
+      questionsInARow = checking ? questionsInARow + 1 : 0;
+      const { id, question, position } = asking.questions.shift() as Ask;
+      const service = asking.service as TypeService;
+      answer([id], () => (question === 'hover' ? service.hover(position) : service.completions(position)));
+    } else if (checking) {
+      served = checking;
+      questionsInARow = 0;
+      const ids = checking.checks;
+      checking.checks = [];
+      answer(ids, () => (checking.service as TypeService).diagnostics());
     }
+    // To the back of the line.
+    if (served && documents.delete(served.id)) documents.set(served.id, served);
     schedule();
   }
 
-  port.onmessage = ({ data }: { data: ToWorker }) => {
-    // Other code may post to the same worker.
-    if (disposed || typeof data !== 'object' || data === null) return;
-    if (data.type === 'update') {
-      source = data.source;
-      try {
-        service?.update(source);
-      } catch (error) {
-        failure = describeError(error);
-        send({ type: 'failed', error: failure });
-      }
-    } else if (data.type === 'ask') {
-      if (failure !== undefined) return send({ type: 'error', id: data.id, error: failure });
-      if (data.question === 'diagnostics') checks.push(data.id);
-      else questions.push(data);
-      schedule();
-    } else if (data.type === 'dispose') {
-      disposed = true;
-      service?.dispose();
-    }
-  };
-
-  const start = async () => {
+  /** Makes the document's service, unless the document or the worker has gone meanwhile. */
+  const equip = async (document: Document, first: boolean) => {
     const made = await create();
-    if (disposed) return made.dispose();
+    if (disposed || documents.get(document.id) !== document) return made.dispose();
     try {
-      warm(made);
-      made.update(source);
+      if (first) warm(made);
+      made.update(document.source);
     } catch (error) {
       made.dispose();
       throw error;
     }
-    service = made;
-    send({ type: 'ready' });
+    document.service = made;
+  };
+
+  const open = (id: number) => {
+    if (documents.has(id)) return;
+    const document = blank(id);
+    documents.set(id, document);
+    // After the first, so that it finds the libraries already loaded, and so that `ready` is said before `opened`.
+    started.then(async () => {
+      if (disposed || failure !== undefined) return;
+      try {
+        await equip(document, false);
+      } catch (error) {
+        if (documents.get(id) === document) breakDown(document, describeError(error));
+        return;
+      }
+      if (documents.get(id) !== document || disposed) return;
+      send({ type: 'opened', doc: id });
+      schedule();
+    });
+  };
+
+  const close = (id: number) => {
+    const document = documents.get(id);
+    if (!document) return;
+    documents.delete(id);
+    refuse(document, 'the document was closed');
+    document.service?.dispose();
+  };
+
+  const update = (document: Document, source: string) => {
+    if (source === document.source) return;
+    document.source = source;
+    for (const { id } of document.questions) send({ type: 'answer', id, superseded: true });
+    document.questions = [];
+    try {
+      document.service?.update(source);
+    } catch (error) {
+      breakDown(document, describeError(error));
+    }
+  };
+
+  const ask = (data: Ask) => {
+    const document = documents.get(data.doc);
+    const reason =
+      failure ??
+      (data.doc === undefined ? 'the page is older than its worker; reload it' : undefined) ??
+      (document ? document.failure : `no document ${data.doc} is open`);
+    if (reason !== undefined || !document) return send({ type: 'error', id: data.id, error: reason as string });
+    if (data.question === 'diagnostics') document.checks.push(data.id);
+    else if (data.question === 'completions' || data.question === 'hover') document.questions.push(data);
+    else return send({ type: 'error', id: data.id, error: `the worker does not know the question "${data.question}"` });
     schedule();
   };
 
-  start().catch((error) => {
-    failure = describeError(error);
-    send({ type: 'failed', error: failure });
-  });
+  port.onmessage = ({ data }: { data: ToWorker }) => {
+    // Other code may post to the same worker.
+    if (disposed || typeof data !== 'object' || data === null) return;
+    if (data.type === 'ask') ask(data);
+    else if (data.type === 'update') {
+      const document = documents.get(data.doc);
+      if (document && !document.failure) update(document, data.source);
+    } else if (data.type === 'open') open(data.doc);
+    else if (data.type === 'close') close(data.doc);
+    else if (data.type === 'dispose') {
+      disposed = true;
+      for (const document of documents.values()) document.service?.dispose();
+      documents.clear();
+    }
+  };
+
+  started = equip(documents.get(0) as Document, true).then(
+    () => {
+      if (disposed) return;
+      send({ type: 'ready', protocol: PROTOCOL });
+      schedule();
+    },
+    (error) => {
+      failure = describeError(error);
+      send({ type: 'failed', error: failure });
+    },
+  );
 }

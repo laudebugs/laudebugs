@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E2a` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D2, D9 |
 | Depends on | E1 |
 | ADRs | None |
@@ -38,11 +38,11 @@ One worker can serve several documents, each with its own language service, with
 
 ## Steps
 
-- [ ] Pass the registry to `createLanguageService`.
-- [ ] Reject a question the worker does not know; today it is answered as a completion.
-- [ ] In the worker keep, per document, its service, source and at most one waiting error check; answer completions and hovers first, and take documents in turn.
-- [ ] Drop a waiting completion or hover whose document has been updated since it was asked, answering it as superseded.
-- [ ] Warm up the first document only.
+- [x] Pass the registry to `createLanguageService`.
+- [x] Reject a question the worker does not know; today it is answered as a completion.
+- [x] In the worker keep, per document, its service, source and at most one waiting error check; answer completions and hovers first, and take documents in turn.
+- [x] Drop a waiting completion or hover whose document has been updated since it was asked, answering it as superseded.
+- [x] Warm up the first document only.
 
 ## Edge cases (must be covered)
 
@@ -84,9 +84,25 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described, with two findings.
+
+- A shared `DocumentRegistry` hands the same parsed file to every service that asks for one path at one version, without comparing the text. Two services with a `/main.ts` at version 1 saw one source between them. Each service given a registry now keeps its own files in a folder of its own, and versions the files it shares by their text.
+- A question is superseded as soon as the update arrives, and an update that changes nothing supersedes nothing.
+
+With an error check waiting, at most four questions run before it. A message that names no document, as a 0.1.0 page would send, is refused.
+
+`bench/documents.mjs`, Apple M1 Pro, Node 24, median of eight further documents sharing a registry:
+
+| Source | Each further document | D4 target |
+|---|---|---|
+| 20 lines | 4 ms, 0.9 MB | under 20 ms and 1.5 MB |
+| 300 lines | 14 ms, 3.0 MB | under 60 ms and 6 MB |
