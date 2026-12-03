@@ -6,6 +6,9 @@ type Whole =
   | RegExp
   | Map<any, any>
   | Set<any>
+  | ReadonlyMap<any, any>
+  | ReadonlySet<any>
+  | Error
   | WeakMap<any, any>
   | WeakSet<any>
   | Promise<any>

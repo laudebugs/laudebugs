@@ -83,4 +83,4 @@ The version number.
 
 ## Implementation Record
 
-2026-12-02. All four utilities fixed with tests that failed before (three at run time, five type errors). The owner asked for all remaining tasks to be finished; the version is a `minor` changeset, so `@laudebugs/types` 0.4.0, because the `DeepPartial` and `filterKeys` types change what compiles. `getConstructorParams` can still be misled by brackets inside strings or comments in a parameter list.
+2026-12-02. All four utilities fixed with tests that failed before (three at run time, five type errors). The owner asked for all remaining tasks to be finished; the version is a `minor` changeset, so `@laudebugs/types` 0.4.0, because the `DeepPartial` and `filterKeys` types change what compiles. Reviewed twice on Sonnet; the second round found that an escaped slash in a regular expression read as a comment, which is fixed. `getConstructorParams` can still be misled by a regular expression holding quotes, backticks, brackets or `/*`, or by nested template literals; these are documented, not fixed.

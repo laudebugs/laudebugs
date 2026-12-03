@@ -109,6 +109,22 @@ describe('helpers', () => {
     expect(found[1]).toMatch(/^end = ["']\)["']$/);
   });
 
+  it('getConstructorParams is not misled by escaped characters in a regular expression', () => {
+    class Url {
+      strip(address: string) {
+        return address
+          .replace(/^https?:\/\//, '')
+          .split(/\//)
+          .join(/\(/.source);
+      }
+      constructor(
+        readonly a: string,
+        readonly b: string,
+      ) {}
+    }
+    expect(getConstructorParams(Url)).toEqual(['a', 'b']);
+  });
+
   it('getConstructorParams is empty for a class without its own constructor or without parameters', () => {
     class Bare {
       run(a: number) {
@@ -144,6 +160,9 @@ describe('types', () => {
     type Source = {
       when: Date;
       seen: Map<string, number>;
+      read: ReadonlyMap<string, number>;
+      tags: ReadonlySet<string>;
+      cause: Error;
       make: Constructable<Date>;
       // biome-ignore lint/complexity/noBannedTypes: Function is the type under test
       run: Function;

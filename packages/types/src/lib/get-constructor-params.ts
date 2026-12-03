@@ -2,8 +2,8 @@ import type { Constructable } from './constructable';
 
 const OPENING = '([{';
 const CLOSING = ')]}';
-// Comments and string literals, in the order they start.
-const NOT_CODE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
+// Escapes outside strings (in a regular expression, say), comments and string literals, in the order they start.
+const NOT_CODE = /\\.|\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
 // A method named constructor, not a call such as this.constructor() or a static method of that name.
 const CONSTRUCTOR = /(?<![.\w$#])(?<!static\s+)constructor\s*\(/y;
 
@@ -17,6 +17,11 @@ function blank(source: string) {
   const put = (into: string, at: number, value: string) => into.slice(0, at) + value + into.slice(at + value.length);
   for (const match of source.matchAll(NOT_CODE)) {
     const [found] = match;
+    // Matching an escape keeps `\/\/` from reading as a comment, and an escaped bracket from being counted.
+    if (found.startsWith('\\')) {
+      code = put(code, match.index, '__');
+      continue;
+    }
     const spaces = ' '.repeat(found.length);
     if (found.startsWith('/')) {
       text = put(text, match.index, spaces);
@@ -69,7 +74,8 @@ function parameters(text: string, code: string, start: number) {
 /**
  * The parameters of a class's own constructor, read from the source text of the running code: a default value is
  * included, types are gone, and minified code gives minified names. Empty if the class declares no constructor.
- * A regular expression literal that holds quotes or brackets can still mislead it.
+ * Comments are removed. A regular expression literal holding quotes, backticks, brackets or `/*`, or a template
+ * literal nested in another, can still mislead it.
  */
 export function getConstructorParams<T>(target: Constructable<T>) {
   const { text, code } = blank(target.toString());
