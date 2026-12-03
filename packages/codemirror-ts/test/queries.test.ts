@@ -52,6 +52,7 @@ describe('the service', () => {
     const started = Date.now();
     expect(texts(`const s = '${' '.repeat(50_000)}' as const;\n//    ^?`)).toHaveLength(1);
     expect(texts(`const a = 1;\n${'//    ^?\n'.repeat(20_000)}`)).toEqual(['const a: 1']);
+    expect(texts(`const a = 1;\n//    ^?\n${'\n//    ^?\n'.repeat(8000)}`)).toEqual(['const a: 1']);
     // Seconds before; a bound this loose only fails if either grows quadratically again.
     expect(Date.now() - started).toBeLessThan(5000);
   });

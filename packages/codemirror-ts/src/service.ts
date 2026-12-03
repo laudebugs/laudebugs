@@ -253,13 +253,14 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
         const start = match.index;
         const slashes = start + (match[1] as string).length;
         const above = text.lastIndexOf('\n', start - 2) + 1;
+        const column = match[0].length - 2;
+        // Cheap rejections come first: finding the enclosing comment below reads a whole run of comments.
+        if (above + column >= lineEnd(above)) continue;
         // A comment above has nothing to ask about; passing it by also keeps a long run of queries cheap, since
         // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
         if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
         // Not a comment of its own where the same characters sit in a string, a template or a block comment.
         if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
-        const column = match[0].length - 2;
-        if (above + column >= lineEnd(above)) continue;
         const info = service.getQuickInfoAtPosition(main, above + column);
         if (!info) continue;
         // Not one pattern over the whole text: whitespace without a newline would make it backtrack for seconds.
