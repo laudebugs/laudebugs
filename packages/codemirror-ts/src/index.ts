@@ -1,4 +1,7 @@
+export { type ConnectOptions, connect, type TypeClient } from './client.js';
 export { collectLibs } from './libs.js';
+export type { Port } from './protocol.js';
+export { type ServeOptions, serve } from './serve.js';
 export {
   type Completion,
   type Completions,
