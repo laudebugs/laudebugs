@@ -93,7 +93,16 @@ export async function openBrowser() {
 /** Connects to the Chrome using `profile` and returns what drives its page. */
 async function drive(profile, chrome) {
   const portFile = join(profile, 'DevToolsActivePort');
-  const port = await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[0], 30_000);
+  // The port, then a path, once Chrome has finished writing both; until then Windows may refuse to let it be read.
+  const readPort = () => {
+    try {
+      const [port, path] = readFileSync(portFile, 'utf8').split('\n');
+      return path ? port : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const port = await until(readPort, 30_000);
   const listPages = async () =>
     (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json()).find(
       (t) => t.type === 'page',
