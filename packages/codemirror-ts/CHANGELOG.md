@@ -1,5 +1,11 @@
 # @laudebugs/codemirror-ts
 
+## 0.13.1
+
+### Patch Changes
+
+- f1a28cf: The README says how to type-check a whole repository: ambient types through `globals`, one project shared by many groups, and fewer suggestions by wrapping the service.
+
 ## 0.13.0
 
 ### Minor Changes
