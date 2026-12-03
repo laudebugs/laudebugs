@@ -1,11 +1,11 @@
 # Publishing from this workspace
 
-- **Status:** In progress
+- **Status:** Done
 - **Date:** 2026-12-02
 - **Baseline:** `main` at `8ac3e60`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [adopt-scaffold](adopt-scaffold.md)
-- **Todos:** [R1](../todos/done/R1-release-workflow.md), [R2](../todos/ongoing/R2-changesets.md)
+- **Todos:** [R1](../todos/done/R1-release-workflow.md), [R2](../todos/done/R2-changesets.md)
 
 ## 1. Goal
 
@@ -27,11 +27,11 @@ npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers) page, read
 
 ## 5. Order of work
 
-[R1](../todos/done/R1-release-workflow.md), then [R2](../todos/ongoing/R2-changesets.md).
+[R1](../todos/done/R1-release-workflow.md), then [R2](../todos/done/R2-changesets.md).
 
 ## 6. Risks and open questions
 
-- Nothing has been published through the Changesets workflow yet.
-- Both trusted publishers were set up on 2026-12-02 and must each publish within 2 days. `packages/codemirror-ts` does not exist yet, so its publisher may need to be added again.
+- The Changesets workflow published `@laudebugs/types` 0.4.0 on 2026-12-02.
+- `RELEASE_PR_TOKEN` expires and must be renewed.
 - The repository settings in [releasing](../guides/releasing.md) are the owner's.
 - The unused `NPM_TOKEN` secret from the old pipeline still exists; the owner can revoke and delete it.

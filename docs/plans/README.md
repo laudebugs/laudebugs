@@ -12,4 +12,4 @@ A plan is the design: what we build and why, the current state, the decisions, a
 |---|---|
 | [adopt-scaffold.md](adopt-scaffold.md) | Done |
 | [codemirror-ts.md](codemirror-ts.md) | In progress |
-| [publishing.md](publishing.md) | In progress |
+| [publishing.md](publishing.md) | Done |
