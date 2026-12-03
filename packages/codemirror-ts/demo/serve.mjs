@@ -26,11 +26,14 @@ const read = (name) => (existsSync(join(libDir, name)) ? readFileSync(join(libDi
 writeFileSync(join(out, 'libs.json'), JSON.stringify(Object.fromEntries(collectLibs(['es2022'], read))));
 
 const TYPES = { html: 'text/html', js: 'text/javascript', json: 'application/json' };
-const port = Number(process.env.PORT ?? 4173);
-createServer((request, response) => {
+// PORT=0 picks a free port; the line printed below says which.
+const server = createServer((request, response) => {
   const name = new URL(request.url, 'http://localhost').pathname.slice(1) || 'index.html';
   const file = join(out, name.replaceAll('/', ''));
   if (!existsSync(file)) return response.writeHead(404).end();
   response.writeHead(200, { 'content-type': `${TYPES[name.split('.').pop()] ?? 'text/plain'}; charset=utf-8` });
   response.end(readFileSync(file));
-}).listen(port, '127.0.0.1', () => console.log(`demo at http://127.0.0.1:${port}`));
+});
+server.listen(Number(process.env.PORT ?? 4173), '127.0.0.1', () =>
+  console.log(`demo at http://127.0.0.1:${server.address().port}`),
+);

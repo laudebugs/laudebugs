@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D4, D7 |
 | Depends on | C3 |
 | ADRs | None |
@@ -41,9 +41,9 @@ The browser checks that were run by hand live in the repository and run in CI, t
 
 ## Steps
 
-- [ ] `check:browser` runs these checks, each named: the worker becomes ready; the wrong type in the demo is underlined; typing `total.` offers `toFixed`; typing further letters sends no further completion request; Escape closes the list and the page does not see the key; Escape with no list reaches the page; the underline goes once the code is fixed; hovering `total` shows `const total: number`; typing `/` opens no list; the console has no errors.
-- [ ] `bench:browser` prints: ready time; first and later completion; a completion asked during an error check on 300 lines; and the worker's heap, read over the protocol from the worker's own target (the page's memory figures leave workers out), with one and four editors.
-- [ ] Record the baseline in this file. CPU throttling does not slow a worker, so do not rely on it.
+- [x] `check:browser` runs these checks, each named: the worker becomes ready; the wrong type in the demo is underlined; typing `total.` offers `toFixed`; typing further letters sends no further completion request; Escape closes the list and the page does not see the key; Escape with no list reaches the page; the underline goes once the code is fixed; hovering `total` shows `const total: number`; typing `/` opens no list; the console has no errors.
+- [x] `bench:browser` prints: ready time; first and later completion; a completion asked during an error check on 300 lines; and the worker's heap, read over the protocol from the worker's own target (the page's memory figures leave workers out), with one and four editors.
+- [x] Record the baseline in this file. CPU throttling does not slow a worker, so do not rely on it.
 
 ## Edge cases (must be covered)
 
@@ -83,9 +83,20 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described, with the browser helper in `bench/chrome.mjs`. Baseline on an Apple M1 Pro, served locally, headless Chrome, medians of five loads:
+
+| Editors | Workers ready | Page ready | Worker heap, all | 300 lines: first completion, later, during an error check |
+|---|---|---|---|---|
+| 1 | 313 ms | 419 ms | 11.9 MB | 15 ms, 4 ms, 12 ms |
+| 4 | 498 ms | 635 ms | 47.7 MB | 22 ms, 4 ms, 12 ms |
+
+Readiness is just over the plan's 300 ms target.

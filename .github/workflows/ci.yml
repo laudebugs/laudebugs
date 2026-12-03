@@ -72,10 +72,25 @@ jobs:
       - run: make check-code
       - run: make test
 
+  browser:
+    # Drives the codemirror-ts demo in the runner's own Chrome: what a reader sees and does.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.1.0
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @laudebugs/codemirror-ts check:browser
+
   # The only required status check in branch protection. Passes when every needed job passed or was skipped.
   gate:
     if: always()
-    needs: [changes, docs, lockfile, code]
+    needs: [changes, docs, lockfile, code, browser]
     runs-on: windows-2025
     timeout-minutes: 2
     steps:

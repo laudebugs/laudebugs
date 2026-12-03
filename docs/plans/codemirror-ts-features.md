@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `53ea072`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [codemirror-ts](codemirror-ts.md)
-- **Todos:** [E1](../todos/ongoing/E1-browser-checks.md), [E2a](../todos/ready/E2a-documents-in-the-worker.md), [E2b](../todos/ready/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/ready/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/ready/E10-custom-rendering.md)
+- **Todos:** [E1](../todos/done/E1-browser-checks.md), [E2a](../todos/ready/E2a-documents-in-the-worker.md), [E2b](../todos/ready/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/ready/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/ready/E10-custom-rendering.md)
 
 ## 1. Goal
 
@@ -17,7 +17,7 @@ As of 2026-12-02, 0.1.0 has completions, error underlines and hover, a Web Worke
 
 ### Where the time goes
 
-Measured 2026-12-02 on an Apple M1 Pro with TypeScript 6.0.3, by the author and a design review, with throwaway scripts that [E1](../todos/ongoing/E1-browser-checks.md) replaces with committed ones.
+Measured 2026-12-02 on an Apple M1 Pro with TypeScript 6.0.3, by the author and a design review, with throwaway scripts that [E1](../todos/done/E1-browser-checks.md) replaces with committed ones.
 
 | What | Result |
 |---|---|
@@ -80,7 +80,7 @@ Read and measured 2026-12-02.
 - **D1. Stay on TypeScript 6's JavaScript language service** (section 3). The peer range stays below 7.
 - **D2. One worker, a language service per document, one shared `DocumentRegistry`.** `serve` calls the application's `create` once per document, and the application gives each service the same registry. `connect` still returns a client for a first document; `client.open()` returns another. Existing 0.1.0 code keeps working. Documents are isolated and cannot import each other until E2c.
 - **D3. A dedicated worker per page, not a `SharedWorker` across tabs** (opinion: the cost is within a page).
-- **D4. Speed and size targets.** CI asserts size, which does not vary: the demo's worker stays at most 1.1 MB gzipped. Timings are measured by hand with [E1](../todos/ongoing/E1-browser-checks.md)'s script on the same machine and never asserted: ready within 300 ms served locally; a later completion within 20 ms on 300 lines; a completion asked during an error check on 300 lines within 60 ms; each further document under 20 ms and 1.5 MB at 20 lines, under 60 ms and 6 MB at 300.
+- **D4. Speed and size targets.** CI asserts size, which does not vary: the demo's worker stays at most 1.1 MB gzipped. Timings are measured by hand with [E1](../todos/done/E1-browser-checks.md)'s script on the same machine and never asserted: ready within 300 ms served locally; a later completion within 20 ms on 300 lines; a completion asked during an error check on 300 lines within 60 ms; each further document under 20 ms and 1.5 MB at 20 lines, under 60 ms and 6 MB at 300.
 - **D5. Features cost nothing until used, and each can be switched off** in `typescript(client, options)`. Details and definitions are asked for only when the reader asks. Anything that writes imports is off until switched on.
 - **D6. The package makes no network request.** Types of third-party packages come from files the application adds. Fetching them from a public CDN was planned as an opt-in entry and dropped by the owner on 2026-12-03, since it would tell that CDN which packages a reader typed.
 - **D7. Every feature is checked in a real browser**, by a committed script that CI also runs, and works from the keyboard.

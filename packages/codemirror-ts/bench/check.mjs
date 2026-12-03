@@ -1,0 +1,106 @@
+// The browser checks: `pnpm --filter @laudebugs/codemirror-ts check:browser`. They drive the demo as a reader would.
+// Each has a name; any failure exits non-zero.
+import { loadDemo, openBrowser, serveDemo, sleep, until } from './chrome.mjs';
+
+const ESCAPE = ['Escape', 27];
+const results = [];
+const check = (name, passed, seen = '') => {
+  results.push(passed);
+  console.log(`${passed ? 'ok  ' : 'FAIL'} ${name}${!passed && seen !== '' ? `: saw ${JSON.stringify(seen)}` : ''}`);
+};
+
+// Counts what the page asks its workers, and the Escape presses that reach the page.
+const SPY = `
+  window.asked = [];
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (message, ...rest) {
+    if (message?.type === 'ask') window.asked.push(message.question);
+    return post.call(this, message, ...rest);
+  };
+  window.escapes = 0;
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') window.escapes++; });
+`;
+
+async function run(browser, url) {
+  const { evaluate, send, type, key } = browser;
+  const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ''`);
+  const gone = (selector) => evaluate(`!document.querySelector(${JSON.stringify(selector)})`);
+  const completionsAsked = () => evaluate("window.asked.filter((q) => q === 'completions').length");
+
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: SPY });
+  await loadDemo(browser, url);
+  check('the worker becomes ready', true);
+
+  const underlined = await until(() => text('.cm-lintRange-error'));
+  check('the wrong type in the demo is underlined', underlined === 'label', underlined);
+
+  await evaluate(
+    'view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } }); window.asked.length = 0',
+  );
+  await type('total.');
+  const list = await until(async () => /toFixed/.test(await text('.cm-tooltip-autocomplete')));
+  check('typing total. offers toFixed', !!list, await text('.cm-tooltip-autocomplete'));
+
+  const before = await completionsAsked();
+  await type('toFi');
+  await sleep(500);
+  const after = await completionsAsked();
+  const filtered = await text('.cm-tooltip-autocomplete');
+  check(
+    'further letters send no further completion request',
+    after === before && /toFixed/.test(filtered),
+    `${before} then ${after}`,
+  );
+
+  await key(...ESCAPE);
+  await sleep(300);
+  const closed = await gone('.cm-tooltip-autocomplete');
+  const escaped = await evaluate('window.escapes');
+  check('Escape closes the list and the page does not see the key', closed && escaped === 0, { closed, escaped });
+
+  await key(...ESCAPE);
+  await sleep(200);
+  const reached = await evaluate('window.escapes');
+  check('Escape with no list reaches the page', reached === 1, reached);
+
+  await evaluate(`(() => {
+    const fixed = view.state.doc.toString().replace('const label: string = total;', 'const label: number = total;').replace('total.toFi', '');
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: fixed } });
+  })()`);
+  check('the underline goes once the code is fixed', !!(await until(() => gone('.cm-lintRange-error'))));
+
+  const spot = await evaluate(`(() => {
+    const box = view.coordsAtPos(view.state.doc.toString().indexOf('total: number') + 2);
+    return { x: box.left + 2, y: (box.top + box.bottom) / 2 };
+  })()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...spot });
+  const hover = await until(() => text('.cm-ts-hover'));
+  check('hovering total shows const total: number', /const total: number/.test(hover ?? ''), hover);
+
+  await evaluate(`(() => {
+    view.focus();
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: '\\n' }, selection: { anchor: end + 1 } });
+  })()`);
+  await type('const half = total /');
+  await sleep(700);
+  check('typing / opens no list', await gone('.cm-tooltip-autocomplete'), await text('.cm-tooltip-autocomplete'));
+
+  check('the console has no errors', browser.errors.length === 0, browser.errors);
+}
+
+const demo = await serveDemo();
+let browser;
+try {
+  browser = await openBrowser();
+  await run(browser, demo.url);
+} catch (error) {
+  check(`the checks ran to the end (${error.message})`, false);
+} finally {
+  await browser?.close();
+  demo.stop();
+}
+const failed = results.filter((passed) => !passed).length;
+console.log(`${results.length - failed} of ${results.length} browser checks passed`);
+process.exit(failed === 0 ? 0 : 1);
