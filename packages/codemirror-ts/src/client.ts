@@ -10,6 +10,7 @@ import {
 } from './protocol.js';
 import type {
   CompletionName,
+  CompletionOptions,
   Completions,
   Definition,
   Details,
@@ -33,7 +34,7 @@ export interface TypeClient {
   ready: Promise<void>;
   update(source: string): void;
   diagnostics(): Promise<Diagnostic[]>;
-  completions(position: number): Promise<Completions>;
+  completions(position: number, options?: CompletionOptions): Promise<Completions>;
   hover(position: number): Promise<Hover | null>;
   /** Answers every `// ^?` comment. Optional, for a client of your own. */
   queries?(): Promise<Query[]>;
@@ -217,7 +218,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     document: Document,
     question: Q,
     position = 0,
-    entry?: CompletionName,
+    about: { entry?: CompletionName; autoImport?: boolean } = {},
   ): Promise<Results[Q]> => {
     if (document.failure) return Promise.reject(document.failure);
     const id = ++nextId;
@@ -225,7 +226,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     return new Promise((resolve, reject) => {
       pending.set(id, { doc, question, position, resolve: resolve as (result: unknown) => void, reject });
       try {
-        post({ type: 'ask', doc, id, question, position, entry });
+        post({ type: 'ask', doc, id, question, position, ...about });
       } catch (error) {
         pending.delete(id);
         reject(new Error(describeError(error)));
@@ -276,10 +277,10 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       if (!document.failure) post({ type: 'update', doc: document.id, source });
     },
     diagnostics: () => ask(document, 'diagnostics'),
-    completions: (position) => ask(document, 'completions', position),
+    completions: (position, options) => ask(document, 'completions', position, { autoImport: options?.autoImport }),
     hover: (position) => ask(document, 'hover', position),
     queries: () => ask(document, 'queries'),
-    details: (position, entry) => ask(document, 'details', position, entry),
+    details: (position, entry) => ask(document, 'details', position, { entry }),
     signatureHelp: (position) => ask(document, 'signatureHelp', position),
     definition: (position) => ask(document, 'definition', position),
     onStale(listener) {

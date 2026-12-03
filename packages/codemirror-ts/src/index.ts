@@ -5,6 +5,7 @@ export { type ServeOptions, serve } from './serve.js';
 export {
   type Completion,
   type CompletionName,
+  type CompletionOptions,
   type Completions,
   createTypeProject,
   createTypeService,
@@ -15,6 +16,7 @@ export {
   type Hover,
   type Query,
   type SignatureHelp,
+  type TextEdit,
   type TypeProject,
   type TypeService,
   type TypeServiceOptions,

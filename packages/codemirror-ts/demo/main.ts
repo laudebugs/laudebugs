@@ -1,5 +1,5 @@
 import { autocompletion, type CompletionContext } from '@codemirror/autocomplete';
-import { defaultKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { javascript } from '@codemirror/lang-javascript';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
@@ -20,7 +20,7 @@ const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get(
 // ?linked shows two editors in one group, the second importing the first.
 const linked = new URLSearchParams(location.search).has('linked');
 const modules = [
-  { name: 'prices.ts', doc: 'export const price: number = 1;\n' },
+  { name: 'prices.ts', doc: 'export const price: number = 1;\nexport const discount: number = 0.5;\n' },
   {
     name: 'main.ts',
     doc: "import { price } from './prices';\nconst total: number = price * 2;\nconst seen = price;\n//    ^?\n",
@@ -61,7 +61,8 @@ const editors = Array.from({ length: linked ? modules.length : count }, (_, i) =
     extensions: [
       lineNumbers(),
       javascript({ typescript: true }),
-      keymap.of(defaultKeymap),
+      history(),
+      keymap.of([...defaultKeymap, ...historyKeymap]),
       typescript(client, {
         ...features,
         ...drawing,

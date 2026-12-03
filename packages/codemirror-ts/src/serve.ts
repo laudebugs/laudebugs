@@ -144,9 +144,9 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     refuse(document, reason);
   };
 
-  const about = (service: TypeService, { question, position, entry }: Ask) => {
+  const about = (service: TypeService, { question, position, entry, autoImport }: Ask) => {
     if (question === 'hover') return service.hover(position);
-    if (question === 'completions') return service.completions(position);
+    if (question === 'completions') return service.completions(position, { autoImport });
     if (question === 'definition') {
       if (!service.definition) throw new Error('this service does not find definitions');
       return service.definition(position);

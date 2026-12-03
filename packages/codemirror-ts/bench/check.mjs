@@ -585,6 +585,49 @@ async function run(browser, url) {
     check('and then nothing more is asked', quiet === 0, quiet);
   }
 
+  for (const importsOn of [false, true]) {
+    const mac = await evaluate('/Mac/.test(navigator.platform)');
+    await loadDemo(browser, `${url}/?linked${importsOn ? '&on=autoImport' : ''}`);
+    const source = () => evaluate('editors[1].view.state.doc.toString()');
+    await evaluate(`(() => {
+      const { view } = editors[1];
+      view.focus();
+      const end = view.state.doc.length;
+      // A name of the editor's own that starts like the other file's export, so that a list opens either way.
+      view.dispatch({ changes: { from: end, insert: 'const distance = 1;\\n' }, selection: { anchor: end + 20 } });
+    })()`);
+    await sleep(900);
+    await type(importsOn ? 'disc' : 'dis');
+    const listed = () => text('.cm-tooltip-autocomplete');
+    if (!importsOn) {
+      const open = await until(async () => /distance/.test(await listed()), 5000);
+      await sleep(500);
+      check(
+        'with auto imports off, exports of other files are not offered',
+        !!open && !/discount/.test(await listed()),
+        await listed(),
+      );
+      continue;
+    }
+    const offered = await until(async () => /discount[\s\S]*\.\/prices/.test(await listed()), 5000);
+    check('with them on, one is offered with where it comes from', !!offered, await listed());
+    const typed = await source();
+    await sleep(300);
+    await key('Enter', 13);
+    const accepted = await until(
+      async () => /import \{[^}]*discount[^}]*\} from '\.\/prices'/.test(await source()),
+      5000,
+    );
+    check(
+      'accepting it inserts the name and its import',
+      !!accepted && (await source()).endsWith('discount'),
+      await source(),
+    );
+    await key('z', 90, mac ? 4 : 2);
+    await sleep(200);
+    check('and one undo takes both out', (await source()) === typed, await source());
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 
