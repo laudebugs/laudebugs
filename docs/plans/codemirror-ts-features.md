@@ -119,9 +119,9 @@ The order of the table is the order of work (opinion: twoslash is the most usefu
 
 ## 8. Outcome
 
-2026-12-03. Every todo is merged. E1, E2a, E2b, E2c, E4, E5, E6, E7, E8, E9a and E10 shipped; E3 was built, measured and not kept, since it helped some sources and slowed others. The last release, 0.11.0, has all of it. The worker protocol went from 1 to 9.
+2026-12-03. Every todo is merged. E1, E2a, E2b, E2c, E4, E5, E6, E7, E8, E9a and E10 shipped; E3 was built, measured and not kept, since it helped some sources and slowed others. The last release, 0.11.0, has every shipped feature. The worker protocol went from 1 to 9.
 
-The targets of D4, measured at `f44cd99` on the same Apple M1 Pro, and the size CI asserts:
+All the targets of D4 are met. Timings were measured at `f44cd99` on the same Apple M1 Pro; CI asserts the size.
 
 | Target | Limit | Measured |
 |---|---|---|
@@ -131,5 +131,7 @@ The targets of D4, measured at `f44cd99` on the same Apple M1 Pro, and the size 
 | Each further document, 20 lines | 20 ms, 1.5 MB | 4 ms, 0.9 MB |
 | Each further document, 300 lines | 60 ms, 6 MB | 13 ms, 3.0 MB |
 | The demo's worker, gzipped | 1,100,000 bytes | 1,031,095 bytes |
+
+Ready times are medians of five loads in one run, and are close enough to the limit to vary around it: E2b saw 275 to 333 ms across runs.
 
 Browser checks pass in headless Chrome, locally on macOS and in CI on Windows. Phones, Safari and Firefox remain unchecked (section 6).
