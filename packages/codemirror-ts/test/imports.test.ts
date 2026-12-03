@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { EditorState, type TransactionSpec } from '@codemirror/state';
+import { EditorSelection, EditorState, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -94,9 +94,13 @@ describe('accepting one in the editor', () => {
 
   const editor = (doc: string, meanwhile?: TransactionSpec, found: Details | null = details) => {
     const view = {
-      state: EditorState.create({ doc, selection: { anchor: doc.length }, extensions: awaited }),
-      dispatch(spec: TransactionSpec) {
-        view.state = view.state.update(spec).state;
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.length },
+        extensions: [awaited, EditorState.allowMultipleSelections.of(true)],
+      }),
+      dispatch(...specs: TransactionSpec[]) {
+        view.state = view.state.update(...specs).state;
       },
     };
     const client: TypeClient = {
@@ -111,8 +115,11 @@ describe('accepting one in the editor', () => {
       },
       dispose() {},
     };
-    const from = doc.lastIndexOf('pri');
-    const accept = () => importing(client, sourceSync(client), view, { label: 'price' }, entry, from, from + 3);
+    // The word before the cursor, wherever the test has put it.
+    const accept = () => {
+      const to = view.state.selection.main.head;
+      return importing(client, sourceSync(client), view, { label: 'price' }, entry, to - 3, to);
+    };
     return { view, accept, held: () => view.state.field(awaited).size };
   };
   const after = async (doc: string, meanwhile?: TransactionSpec, found?: Details | null) => {
@@ -149,8 +156,54 @@ describe('accepting one in the editor', () => {
     expect(await after('pri', undefined, null)).toBe('price|');
   });
 
+  it('completes every cursor, and imports once', async () => {
+    const { view, accept } = editor('pri\npri');
+    view.dispatch({
+      selection: EditorSelection.create([EditorSelection.cursor(3), EditorSelection.cursor(7)], 1),
+    });
+    await accept();
+    expect(view.state.doc.toString()).toBe('import { price } from "./prices";\nprice\nprice');
+    expect(view.state.selection.ranges.map((range) => view.state.sliceDoc(0, range.head).split('\n').length)).toEqual([
+      2, 3,
+    ]);
+    expect(
+      view.state.selection.ranges.every((range) => view.state.sliceDoc(range.head - 5, range.head) === 'price'),
+    ).toBe(true);
+  });
+
+  it('puts the import before a word at the very start', async () => {
+    const { view, accept } = editor('pri;\nx');
+    view.dispatch({ selection: { anchor: 3 } });
+    await accept();
+    expect(view.state.doc.toString()).toBe('import { price } from "./prices";\nprice;\nx');
+    expect(view.state.sliceDoc(view.state.selection.main.head)).toBe(';\nx');
+  });
+
   it('leaves a cursor that went elsewhere', async () => {
     expect(await after('x\npri', { selection: { anchor: 0 } })).toBe('|import { price } from "./prices";\nx\nprice');
+  });
+
+  it('shows no module beside a suggestion that only mends a type import', async () => {
+    const client: TypeClient = {
+      ready: Promise.resolve(),
+      update() {},
+      diagnostics: async () => [],
+      completions: async () => ({
+        from: 0,
+        to: 1,
+        items: [{ label: 'Money', kind: 'class', sortText: '11', source: 'TypeOnlyAlias/' }],
+      }),
+      details: async () => null,
+      hover: async () => null,
+      dispose() {},
+    };
+    const view = { state: EditorState.create({ doc: 'M' }) } as EditorView;
+    const context = new CompletionContext(view.state, 1, true, view);
+    const found = (await completionSource(client, sourceSync(client), { autoImport: true })(
+      context,
+    )) as CompletionResult;
+    expect(found.options[0]).toMatchObject({ apply: expect.any(Function) });
+    expect(found.options[0]).not.toHaveProperty('detail');
   });
 
   it('is offered by the source with its module, and asks for exports only when switched on', async () => {

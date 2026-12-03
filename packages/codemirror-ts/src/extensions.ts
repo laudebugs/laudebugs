@@ -6,6 +6,7 @@ import {
   type CompletionSource,
   closeCompletion,
   completionStatus,
+  insertCompletionText,
   pickedCompletion,
 } from '@codemirror/autocomplete';
 import { type Diagnostic, linter } from '@codemirror/lint';
@@ -267,17 +268,18 @@ export async function importing(
     if (!still || (typed !== '' && word === '')) return view.dispatch({ effects: done });
     end = now.from + word.length;
   }
-  const name = { from: now.from, to: end, insert: entry.label };
-  const changes = view.state.changes(unchanged ? [...(found?.edits ?? []), name] : [name]);
   const { main } = view.state.selection;
-  view.dispatch({
-    changes,
-    // A cursor that has gone elsewhere stays there.
-    selection: main.empty && main.head === end ? { anchor: changes.mapPos(end, 1) } : undefined,
-    effects: done,
-    annotations: pickedCompletion.of(completion),
-    userEvent: 'input.complete',
-  });
+  // With the cursor still after the word, every cursor is completed, as for any suggestion. One that has gone elsewhere
+  // stays there.
+  const name =
+    main.empty && main.head === end
+      ? insertCompletionText(view.state, entry.label, now.from, end)
+      : { changes: { from: now.from, to: end, insert: entry.label } };
+  view.dispatch(
+    // First, so that an import and a word at the same place come out in that order.
+    { changes: unchanged ? (found?.edits ?? []) : [], effects: done },
+    { ...name, annotations: pickedCompletion.of(completion), userEvent: 'input.complete' },
+  );
 }
 
 export function completionSource(
@@ -314,8 +316,9 @@ export function completionSource(
         const option: Completion = { label, type: KINDS[kind], sortText };
         const { view } = context;
         if (imports && source !== undefined) {
-          // Shown beside the name; without it, the same name from two modules would be listed once.
-          option.detail = source;
+          // Shown beside the name, to tell two of one name apart. A source ending in / is TypeScript's own mark, such as
+          // the one on a name whose import must stop being type-only.
+          if (!source.endsWith('/')) option.detail = source;
           option.apply = (editor, completion, from, to) => {
             closeCompletion(editor);
             void importing(client, sync, editor, completion, { label, source, data }, from, to);
@@ -589,7 +592,7 @@ const signatureHints = (client: TypeClient, sync: Sync): Extension => [
 /** The part of an editor that going to a definition needs. */
 interface Movable {
   readonly state: EditorState;
-  dispatch(transaction: TransactionSpec): void;
+  dispatch(...specs: TransactionSpec[]): void;
 }
 
 /** Selects the definition of the name at a position, or hands it on where it is not in the source. */

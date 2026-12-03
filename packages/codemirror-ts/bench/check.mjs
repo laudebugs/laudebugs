@@ -592,16 +592,19 @@ async function run(browser, url) {
     await evaluate(`(() => {
       const { view } = editors[1];
       view.focus();
-      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      const end = view.state.doc.length;
+      // A name of the editor's own that starts like the other file's export, so that a list opens either way.
+      view.dispatch({ changes: { from: end, insert: 'const distance = 1;\\n' }, selection: { anchor: end + 20 } });
     })()`);
     await sleep(900);
-    await type('disc');
+    await type(importsOn ? 'disc' : 'dis');
     const listed = () => text('.cm-tooltip-autocomplete');
     if (!importsOn) {
-      await sleep(800);
+      const open = await until(async () => /distance/.test(await listed()), 5000);
+      await sleep(500);
       check(
         'with auto imports off, exports of other files are not offered',
-        !/discount/.test(await listed()),
+        !!open && !/discount/.test(await listed()),
         await listed(),
       );
       continue;

@@ -24,8 +24,10 @@ export interface Completion {
 /** What names one completion, to ask for its details. */
 export type CompletionName = Pick<Completion, 'label' | 'source' | 'data'>;
 
-/** More about one completion. */
-/** A change to the source, as offsets into it. */
+/**
+ * A change to the source. The offsets of several are all into the unchanged source: apply them together, those at the
+ * same place in the order given.
+ */
 export interface TextEdit {
   from: number;
   to: number;
@@ -37,6 +39,7 @@ export interface CompletionOptions {
   autoImport?: boolean;
 }
 
+/** More about one completion. */
 export interface Details {
   /** Such as `(method) Number.toFixed(fractionDigits?: number): string`. */
   signature: string;

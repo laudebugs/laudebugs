@@ -86,8 +86,8 @@ Applications that cannot run imports, like the blog, must leave it off.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
@@ -96,3 +96,5 @@ Applications that cannot run imports, like the blog, must leave it off.
 2026-12-03. Built as described. Nothing is inserted until the worker has said what to import, which takes a few milliseconds; meanwhile the editor keeps track of where the word is. Where the text has changed, the word as it now stands is replaced by the name, if the reader is still typing toward it, and nothing is done otherwise. Each suggestion from another module shows the module beside its name, which also keeps two of the same name apart. `edits` is optional on `Details`. The protocol is 8.
 
 Verified by Vitest and in headless Chrome: offered, accepted, and undone in one step.
+
+Review found that accepting a suggestion from another file completed only the main cursor and dropped the others; every cursor is now completed, as for any suggestion.
