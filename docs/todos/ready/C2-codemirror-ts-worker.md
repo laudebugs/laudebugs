@@ -31,8 +31,9 @@ The service runs behind `postMessage`, and the page talks to it through a promis
 | File | Change |
 |---|---|
 | `packages/codemirror-ts/src/protocol.ts` | (new) request and response types |
-| `packages/codemirror-ts/src/serve.ts` | (new) the worker side |
-| `packages/codemirror-ts/src/client.ts` | (new) `connect(port)` returning an async client with `dispose` |
+| `packages/codemirror-ts/src/serve.ts` | (new) the worker side: `serve(port, create)`, where `create(): TypeService \| Promise<TypeService>` is the application's, so it chooses `ts` and the libraries |
+| `packages/codemirror-ts/src/client.ts` | (new) `connect(port, { readyTimeoutMs })` returning an async client with `dispose` |
+| `packages/codemirror-ts/src/index.ts` | export `serve` and `connect` |
 
 ## Steps
 
@@ -47,7 +48,8 @@ The service runs behind `postMessage`, and the page talks to it through a promis
 | Replies arriving out of order | Each promise gets its own reply |
 | The service throws | That request rejects; later requests still work |
 | `dispose` with requests pending | They reject; nothing hangs |
-| The worker fails to start | Requests reject with a reason |
+| `create` throws or rejects | `serve` reports it; requests reject with that reason |
+| Nothing reports ready within `readyTimeoutMs`, as when the worker script fails to load | Requests reject with a reason |
 
 ## Acceptance criteria
 

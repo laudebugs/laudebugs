@@ -31,8 +31,10 @@ One function returns CodeMirror extensions for completions, error underlines and
 | File | Change |
 |---|---|
 | `packages/codemirror-ts/src/extensions.ts` | (new) `typescript(client)` |
-| `packages/codemirror-ts/src/index.ts` | (new) the public exports |
-| `packages/codemirror-ts/demo/` | (new) a page and worker to try it |
+| `packages/codemirror-ts/src/index.ts` | export `typescript` |
+| `packages/codemirror-ts/package.json` | peer dependencies `@codemirror/state`, `@codemirror/view`, `@codemirror/autocomplete`, `@codemirror/lint`; a `demo` script; `esbuild` as a pinned dev dependency |
+| `.changeset/<name>.md` | (new) `minor` for `@laudebugs/codemirror-ts` |
+| `packages/codemirror-ts/demo/{index.html,main.ts,worker.ts,serve.mjs}` | (new) `pnpm --filter @laudebugs/codemirror-ts demo` bundles with esbuild, includes the ES2022 library text in the worker, and serves the page locally |
 
 ## Steps
 
@@ -46,7 +48,7 @@ One function returns CodeMirror extensions for completions, error underlines and
 |---|---|
 | Typing faster than the worker replies | No underline or suggestion from stale text |
 | The worker is not ready yet | Typing works; results appear when it is |
-| Escape with suggestions open | Closes them and goes no further |
+| Escape with suggestions open | Closes them, and the key press does not reach the host page's handlers |
 
 ## Acceptance criteria
 

@@ -33,6 +33,7 @@ Given TypeScript, the library files and a source string, return diagnostics, com
 | `packages/codemirror-ts/package.json`, `tsconfig*.json`, `README.md`, `LICENSE` | (new) public ESM package at `0.1.0-alpha.0`; `typescript` as a peer dependency |
 | `packages/codemirror-ts/src/service.ts` | (new) `createTypeService({ ts, libs, compilerOptions, fileName })` with `update`, `diagnostics`, `completions`, `hover` |
 | `packages/codemirror-ts/src/libs.ts` | (new) `collectLibs(names, read)` |
+| `packages/codemirror-ts/src/index.ts`, `exports` in `package.json` | (new) the public exports; C2 and C3 extend them |
 
 ## Steps
 
@@ -65,6 +66,10 @@ make check
 make test
 ```
 
+## Release
+
+No changeset: the package is added at `0.1.0-alpha.0`, which publishes as it is (plan D8). A changeset would change the version first.
+
 ## Docs to update
 
 `packages/codemirror-ts/README.md`, `docs/agents/layout.md`.
@@ -80,4 +85,4 @@ None.
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
 - [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [ ] Stays in `ongoing/` until npm's `alpha` tag is checked after the merge; then moved to `done/` with an Implementation Record
