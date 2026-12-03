@@ -67,7 +67,8 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
   }
 
   port.onmessage = ({ data }: { data: ToWorker }) => {
-    if (disposed) return;
+    // Other code may post to the same worker.
+    if (disposed || typeof data !== 'object' || data === null) return;
     if (data.type === 'update') {
       source = data.source;
       try {

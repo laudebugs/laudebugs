@@ -185,6 +185,47 @@ describe('failures', () => {
     await expect(asked).rejects.toThrow('failed to load');
   });
 
+  it('carries on after a stray error in a worker that is already ready', async () => {
+    const channel = new MessageChannel();
+    serve(channel.port2, () => recording().service);
+    const port: Port = {
+      postMessage: (message) => channel.port1.postMessage(message),
+      onmessage: null,
+      onerror: null,
+    };
+    channel.port1.onmessage = (event) => port.onmessage?.(event);
+    const client = connect(port);
+    open.push({ channel, client });
+    await client.ready;
+    port.onerror?.({ message: 'something unrelated threw' });
+    await expect(client.hover(0)).resolves.toMatchObject({ from: 0 });
+  });
+
+  it('ignores messages that are not its own', async () => {
+    const channel = new MessageChannel();
+    serve(channel.port2, () => recording().service);
+    const client = connect(channel.port1);
+    open.push({ channel, client });
+    await client.ready;
+    for (const stray of [null, 'text', 7]) channel.port1.postMessage(stray);
+    await expect(client.hover(0)).resolves.toMatchObject({ from: 0 });
+  });
+
+  it('releases the service on dispose even after the start timed out', async () => {
+    const { service, calls } = recording();
+    let finish!: (made: TypeService) => void;
+    const channel = new MessageChannel();
+    serve(channel.port2, () => new Promise<TypeService>((resolve) => (finish = resolve)));
+    const client = connect(channel.port1, { readyTimeoutMs: 20 });
+    open.push({ channel, client });
+    await expect(client.ready).rejects.toThrow('not ready');
+    finish(service);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    client.dispose();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toContain('dispose');
+  });
+
   it('rejects what is pending on dispose, and releases the service', async () => {
     const { service, calls } = recording();
     const client = start(

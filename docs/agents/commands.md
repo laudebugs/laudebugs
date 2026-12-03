@@ -17,6 +17,6 @@
 
 The Node version is in `.nvmrc`, which CI reads, and the pnpm version in `packageManager` in `package.json`. `make doctor` does not check versions.
 
-`pnpm --filter @laudebugs/codemirror-ts bench` prints the worker's timings; run it by hand before a release.
+`pnpm --filter @laudebugs/codemirror-ts bench` prints start and answer times, measured in Node over a `MessageChannel`; run it by hand before a release.
 
 Run `pnpm install` once in each new worktree. One package only: `pnpm --filter @laudebugs/types test`.

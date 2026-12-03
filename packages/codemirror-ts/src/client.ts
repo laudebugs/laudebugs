@@ -10,7 +10,10 @@ import {
 import type { Completions, Diagnostic, Hover } from './service.js';
 
 export interface ConnectOptions {
-  /** How long to wait for the worker to report ready. A script that fails to load may report nothing. */
+  /**
+   * How long to wait for the worker to report ready, the time to download its script and libraries included. A script
+   * that fails to load may report nothing. Two minutes unless set.
+   */
   readyTimeoutMs?: number;
 }
 
@@ -22,7 +25,7 @@ export interface TypeClient {
   diagnostics(): Promise<Diagnostic[]>;
   completions(position: number): Promise<Completions>;
   hover(position: number): Promise<Hover | null>;
-  /** Rejects what is pending and tells the worker to release the service. Ending the worker is the caller's. */
+  /** Rejects what is pending and asks the worker to release the service. Ending the worker is the caller's. */
   dispose(): void;
 }
 
@@ -32,10 +35,12 @@ interface Pending {
 }
 
 export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
-  const { readyTimeoutMs = 30_000 } = options;
+  const { readyTimeoutMs = 120_000 } = options;
   const pending = new Map<number, Pending>();
   let nextId = 0;
   let failure: Error | undefined;
+  let isReady = false;
+  let disposed = false;
   let settle: Pending;
 
   const ready = new Promise<void>((resolve, reject) => {
@@ -62,6 +67,7 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
 
   port.onmessage = ({ data }: { data: FromWorker }) => {
     if (data.type === 'ready') {
+      isReady = true;
       timers.clearTimeout(timer);
       settle.resolve(undefined);
       return;
@@ -74,8 +80,11 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     else request.reject(new Error(data.error));
   };
   if ('onerror' in port) {
-    port.onerror = (event: { message?: string }) =>
-      fail(`the TypeScript worker failed: ${event.message ?? 'unknown error'}`);
+    // Before ready this is how a script that cannot load shows. Afterwards the worker is still running and its
+    // service still answers, and a request that failed gets its own reply.
+    port.onerror = (event: { message?: string }) => {
+      if (!isReady) fail(`the TypeScript worker failed: ${event.message ?? 'unknown error'}`);
+    };
   }
 
   const ask = <Q extends Question>(question: Q, position = 0): Promise<Results[Q]> => {
@@ -101,7 +110,14 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     completions: (position) => ask('completions', position),
     hover: (position) => ask('hover', position),
     dispose() {
-      if (!failure) post({ type: 'dispose' });
+      if (disposed) return;
+      disposed = true;
+      // Sent after a failure too: a worker that started too late still holds a service.
+      try {
+        post({ type: 'dispose' });
+      } catch {
+        // The port is already closed, so there is nothing to release.
+      }
       fail('the TypeScript client was disposed');
       port.onmessage = null;
     },
