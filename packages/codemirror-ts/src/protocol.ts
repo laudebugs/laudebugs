@@ -30,12 +30,14 @@ export interface Results {
   details: Details | null;
   signatureHelp: SignatureHelp | null;
   definition: Definition[];
+  addFile: null;
+  imports: string[];
 }
 
 export type Question = keyof Results;
 
 /** Raised with every change to the messages: a page can meet a worker script cached from another version. */
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 
 /** `doc` says which document is meant. Document 0 is there from the start. */
 export type ToWorker =
@@ -43,7 +45,10 @@ export type ToWorker =
   | { type: 'open'; doc: number; group?: { group: string; name: string } }
   | { type: 'close'; doc: number }
   | { type: 'update'; doc: number; source: string }
-  /** `entry` names the completion a `details` question is about; `autoImport` goes with `completions`. */
+  /**
+   * `entry` names the completion a `details` question is about; `autoImport` goes with `completions`, and `file` with
+   * `addFile`.
+   */
   | {
       type: 'ask';
       doc: number;
@@ -52,13 +57,14 @@ export type ToWorker =
       position: number;
       entry?: CompletionName;
       autoImport?: boolean;
+      file?: { path: string; text: string };
     }
   | { type: 'dispose' };
 
 export type FromWorker =
   | { type: 'ready'; protocol: number }
   | { type: 'opened'; doc: number }
-  /** Another file of the document's group changed, came or went, so what was said about this one may not hold. */
+  /** Something the document may import changed, came or went, so what was said about it may not hold. */
   | { type: 'stale'; doc: number }
   /** Without `doc`, nothing in the worker can be used. */
   | { type: 'failed'; doc?: number; error: string }

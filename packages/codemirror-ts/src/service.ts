@@ -87,8 +87,8 @@ export interface SignatureHelp {
 /** Where a name is defined. */
 export interface Definition {
   /**
-   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, or another file of the project, such
-   * as `other.ts`.
+   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, another file of the project, such as
+   * `other.ts`, or a supplied one, such as `node_modules/pkg/index.d.ts`.
    */
   file: string;
   /** Whether that is the source itself, so that the offsets are into it. */
@@ -106,15 +106,17 @@ export interface TypeServiceOptions {
   /** Extra declarations the code may rely on, such as a `console` when no DOM library is loaded. */
   globals?: string;
   /**
-   * Added to the defaults of strict, ES2022 and ES modules. `lib`, `noLib`, `types`, `noEmit` and
+   * Added to the defaults of strict, ES2022, ES modules and, where `module` allows it, a bundler's resolution. `lib`, `noLib`, `types`, `noEmit` and
    * `moduleDetection` are set by the service and cannot be changed.
    */
   compilerOptions?: ts.CompilerOptions;
   /** Ends in `.ts` or `.tsx`. */
   fileName?: string;
+  /** Declaration files and `package.json` files of packages the source may import, by path, as for `addFile`. */
+  files?: ReadonlyMap<string, string>;
   /**
    * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
-   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source and globals.
+   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source, globals and supplied files.
    */
   registry?: ts.DocumentRegistry;
 }
@@ -136,6 +138,17 @@ export interface TypeService {
   signatureHelp?(position: number): SignatureHelp | null;
   /** Where the name at a position is defined; empty where there is none. */
   definition?(position: number): Definition[];
+  /**
+   * Adds a file of a package, or replaces it: a declaration file or a `package.json`, at a path such as
+   * `node_modules/pkg/index.d.ts`. Imports are resolved among these as a bundler would; nothing is fetched. In a
+   * project, every file sees it.
+   */
+  addFile?(path: string, text: string): boolean | undefined;
+  /**
+   * The packages the source imports, such as `lodash` or `@scope/name`, whether or not their types are known. Not
+   * `node:` names, which adding a package for the name does not answer; declare those through `globals`.
+   */
+  imports?(): string[];
   dispose(): void;
 }
 
@@ -146,7 +159,15 @@ export interface TypeService {
 export interface TypeProject {
   /** Adds an empty file. The name ends in `.ts` or `.tsx` and is no other file's, whatever the case of its letters. */
   file(name: string): FullTypeService;
+  /** As `TypeService.addFile`. Optional, for a project of your own. */
+  addFile?(path: string, text: string): boolean | undefined;
   dispose(): void;
+}
+
+/** What `createTypeProject` returns. */
+export interface FullTypeProject extends TypeProject {
+  /** Returns whether anything changed. */
+  addFile(path: string, text: string): boolean;
 }
 
 /** What `createTypeService` returns: a service with every feature. */
@@ -155,6 +176,9 @@ export interface FullTypeService extends TypeService {
   details(position: number, entry: CompletionName): Details | null;
   signatureHelp(position: number): SignatureHelp | null;
   definition(position: number): Definition[];
+  /** Returns whether anything changed. */
+  addFile(path: string, text: string): boolean;
+  imports(): string[];
 }
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
@@ -163,6 +187,18 @@ const FILE_NAME = /^[^/\\]+\.tsx?$/;
 // TypeScript also reads names such as a.d.css.ts as declarations.
 const DECLARATION_FILE = /\.d\.(?:.*\.)?ts$|\.d\.tsx$/i;
 const GLOBALS = 'globals.d.ts';
+
+const packagePath = (path: string) => {
+  const parts = path.split('/');
+  return parts[0] === 'node_modules' && parts.length > 1 && parts.every((part) => !['', '.', '..'].includes(part));
+};
+
+/** The package a module specifier names, or undefined for a path or a package's own `#` name. */
+const packageOf = (specifier: string) => {
+  if (specifier === '' || /^[./#]|^node:/.test(specifier)) return undefined;
+  const parts = specifier.split('/');
+  return parts.slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+};
 
 // A registry hands one parsed file to every service that asks for the same path at the same version, without comparing
 // the text. So a service's own files go in a folder of its own, and files meant to be shared are versioned by text.
@@ -205,11 +241,11 @@ export function createTypeService(options: TypeServiceOptions): FullTypeService 
   }
 }
 
-export function createTypeProject(options: Omit<TypeServiceOptions, 'fileName'>): TypeProject {
+export function createTypeProject(options: Omit<TypeServiceOptions, 'fileName'>): FullTypeProject {
   return projectOf(options, 'createTypeProject');
 }
 
-function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
+function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject {
   const { ts: compiler, libs, globals, registry } = options;
   if (libs.size === 0) throw new Error(`${caller}: no library files; pass the result of collectLibs`);
 
@@ -227,10 +263,16 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     versions.set(path, String(++edits));
   };
 
+  const module = options.compilerOptions?.module ?? compiler.ModuleKind.ESNext;
+  // Where TypeScript allows it: only so does TypeScript 5 read a package's `package.json` for ES modules.
+  const bundled =
+    (module >= compiler.ModuleKind.ES2015 && module <= compiler.ModuleKind.ESNext) ||
+    module === compiler.ModuleKind.Preserve;
   const settings: ts.CompilerOptions = {
     strict: true,
     target: compiler.ScriptTarget.ES2022,
-    module: compiler.ModuleKind.ESNext,
+    module,
+    ...(bundled ? { moduleResolution: compiler.ModuleResolutionKind.Bundler } : {}),
     ...options.compilerOptions,
     // Every source is a module, so top-level await type-checks and names never clash with the libraries'.
     moduleDetection: compiler.ModuleDetectionKind.Force,
@@ -241,12 +283,27 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     noEmit: true,
   };
 
+  /** The paths of supplied files, which are not roots: only an import brings one in. */
+  const supplied = new Set<string>();
+  /** Whether files have been added since the language service was made. */
+  let added = false;
+  const add = (path: string, text: string) => {
+    if (!packagePath(path)) throw new Error(`${caller}: "${path}" is not a path under node_modules/`);
+    const full = `${own}/${path}`;
+    if (files.get(full) === text) return false;
+    supplied.add(full);
+    write(full, text);
+    added = true;
+    return true;
+  };
+  for (const [path, text] of options.files ?? []) add(path, text);
+
   const shared = new Map<string, string>(
     registry ? [...libs].map(([name, text]) => [`/${name}`, versionOf(registry, text)]) : [],
   );
   const host: ts.LanguageServiceHost = {
     getCompilationSettings: () => settings,
-    getScriptFileNames: () => [...files.keys()],
+    getScriptFileNames: () => [...files.keys()].filter((name) => !supplied.has(name)),
     getScriptVersion: (name) => versions.get(name) ?? shared.get(name) ?? '0',
     getScriptSnapshot: (name) => {
       const text = files.get(name);
@@ -258,7 +315,22 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
     fileExists: (name) => files.has(name),
     readFile: (name) => files.get(name),
   };
-  const service = compiler.createLanguageService(host, registry);
+  // A registry of its own where none is given, so that a service made anew parses nothing twice.
+  const documents = registry ?? compiler.createDocumentRegistry(true);
+  let current = compiler.createLanguageService(host, documents);
+  added = false;
+  // A language service remembers where each import led, or that it led nowhere. After files are added it is made anew,
+  // once, by the next question; the new one takes the parsed files over before the old one lets them go.
+  const service = () => {
+    if (added) {
+      added = false;
+      const next = compiler.createLanguageService(host, documents);
+      next.getProgram();
+      current.dispose();
+      current = next;
+    }
+    return current;
+  };
 
   const severity = (category: ts.DiagnosticCategory): Diagnostic['severity'] => {
     if (category === compiler.DiagnosticCategory.Error) return 'error';
@@ -294,8 +366,8 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       diagnostics() {
         if (gone()) return [];
         const of = (name: string) => [
-          ...service.getSyntacticDiagnostics(name),
-          ...service.getSemanticDiagnostics(name),
+          ...service().getSyntacticDiagnostics(name),
+          ...service().getSemanticDiagnostics(name),
         ];
         // A mistake in the globals would otherwise only show as odd results in the source.
         const inGlobals = (files.has(declarations) ? of(declarations) : []).map((item) => ({
@@ -306,7 +378,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
           code: item.code,
         }));
         const length = source().length;
-        const inSource = [...service.getCompilerOptionsDiagnostics(), ...of(main)].map((item) => {
+        const inSource = [...service().getCompilerOptionsDiagnostics(), ...of(main)].map((item) => {
           // A problem with the options has no place in the source; it is shown at the start.
           const from = Math.min(item.start ?? 0, length);
           return {
@@ -322,7 +394,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
 
       completions(position, options) {
         if (!inside(position)) return { from: 0, to: 0, items: [] };
-        const found = service.getCompletionsAtPosition(main, position, preferences(options?.autoImport));
+        const found = service().getCompletionsAtPosition(main, position, preferences(options?.autoImport));
         // Inside a string TypeScript gives the span to replace. For a name it says where it starts, which covers
         // escapes; the text after the position is kept. Otherwise the word before the position is replaced.
         const string = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
@@ -353,7 +425,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
 
       hover(position) {
         if (!inside(position)) return null;
-        const info = service.getQuickInfoAtPosition(main, position);
+        const info = service().getQuickInfoAtPosition(main, position);
         if (!info) return null;
         return {
           from: info.textSpan.start,
@@ -383,8 +455,8 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
           // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
           if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
           // Not a comment of its own where the same characters sit in a string, a template or a block comment.
-          if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
-          const info = service.getQuickInfoAtPosition(main, above + column);
+          if (service().getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
+          const info = service().getQuickInfoAtPosition(main, above + column);
           if (!info) continue;
           const answer = oneLine(compiler.displayPartsToString(info.displayParts));
           found.push({
@@ -397,7 +469,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
 
       details(position, { label, source: from, data }) {
         if (!inside(position)) return null;
-        const found = service.getCompletionEntryDetails(
+        const found = service().getCompletionEntryDetails(
           main,
           position,
           label,
@@ -424,7 +496,7 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       signatureHelp(position) {
         if (!inside(position)) return null;
         // Without a reason for asking, TypeScript stops at the body of a function passed as an argument.
-        const found = service.getSignatureHelpItems(main, position, undefined);
+        const found = service().getSignatureHelpItems(main, position, undefined);
         if (!found || found.items.length === 0) return null;
         const written = (parts: ts.SymbolDisplayPart[]) => oneLine(compiler.displayPartsToString(parts));
         const drawn = found.items.map((item) => {
@@ -444,9 +516,19 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
         return { signatures: drawn.map((signature) => signature.text), active, parameter: parameter ?? null };
       },
 
+      addFile(path, text) {
+        return !gone() && add(path, text);
+      },
+
+      imports() {
+        if (gone()) return [];
+        const found = compiler.preProcessFile(source(), true, true).importedFiles;
+        return [...new Set(found.map(({ fileName }) => packageOf(fileName)).filter((name) => name !== undefined))];
+      },
+
       definition(position) {
         if (!inside(position)) return [];
-        return (service.getDefinitionAtPosition(main, position) ?? []).map(({ fileName: found, textSpan }) => ({
+        return (service().getDefinitionAtPosition(main, position) ?? []).map(({ fileName: found, textSpan }) => ({
           // Without the leading slash, and without the service's own folder.
           file: found.slice(found.startsWith(`${own}/`) ? own.length + 1 : 1),
           here: found === main,
@@ -476,10 +558,13 @@ function projectOf(options: TypeServiceOptions, caller: string): TypeProject {
       taken.add(stem);
       return viewOf(name);
     },
+    addFile(path, text) {
+      return !ended && add(path, text);
+    },
     dispose() {
       if (ended) return;
       ended = true;
-      service.dispose();
+      current.dispose();
     },
   };
 }
