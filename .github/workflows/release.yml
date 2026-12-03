@@ -106,7 +106,7 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet --no-verify -m "chore(release): version packages"
           node scripts/version-check.mjs "$BASE" HEAD
-      - name: Push, open or update the pull request, and turn on auto-merge
+      - name: Sign the version commit, open or update the pull request, and turn on auto-merge
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
         run: |
