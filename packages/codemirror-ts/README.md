@@ -50,6 +50,7 @@ import { EditorView } from '@codemirror/view';
 
 const worker = new Worker(new URL('./types.worker.ts', import.meta.url), { type: 'module' });
 const client = connect(worker);
+// For a second editor on the same worker: const another = client.open();
 // The editor shows no message of its own if TypeScript cannot start.
 client.ready.catch((error) => console.error(error));
 
@@ -61,10 +62,12 @@ const view = new EditorView({
 // When the editor goes away:
 view.destroy();
 client.dispose();
-worker.terminate();
+worker.terminate(); // once no editor needs it
 ```
 
-- **One client and worker per editor.** A client speaks of one source. A second editor on the same client gets no answers.
+- **One client per editor, one worker for the page.** A client speaks of one source, so a second editor on it gets no answers; `client.open()` makes another on the same worker.
+- Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
+- Switch features off with `typescript(client, { completions: false, errors: false, hover: false })`, any of the three.
 - The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
@@ -108,30 +111,34 @@ createTypeService({
 
 Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules.
 
-## Several services
+## Several editors on one worker
 
-Services given one registry, with the same `target`, `module` and `jsx` options, parse each library once between them. Each still sees only its own source and globals.
+`serve` calls `create` once for each document, and each service sees only its own source and globals. Give them one registry, and those with the same `target`, `module` and `jsx` options parse each library once between them. Fetch the libraries once, outside `create`, without awaiting before `serve`:
 
 ```ts
+const libs = fetch('/libs.json')
+  .then((response) => response.json())
+  .then((files) => collectLibs(['es2022'], (name) => files[name]));
 const registry = ts.createDocumentRegistry(true);
-const first = createTypeService({ ts, libs, registry });
-const second = createTypeService({ ts, libs, registry });
+serve(self, async () => createTypeService({ ts, libs: await libs, registry }));
 ```
 
-`serve` calls `create` once for each document a worker is asked to hold, so make the registry outside it, and start fetching the libraries there without awaiting, since `serve` must be called first. The client so far speaks of one document.
+Documents cannot import one another.
+
+**Start the worker early.** Readers wait mostly for TypeScript to download, so call `new Worker` and `connect`, together, before an editor is needed: when the page is idle, or when an editor comes near the screen.
 
 ## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`.
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
-- The service is warmed up before the client's `ready` resolves.
+- The first document's service is warmed up before the first client's `ready` resolves.
 - Completions and hovers are answered before a waiting error check, but at most four before the check gets its turn.
 - A completion or hover still waiting when the source changes comes back empty, since its position no longer means anything.
 - The page and the worker script must speak the same protocol, as the same version does; the client refuses another.
-- Only one error check waits at a time; further requests join it and get its answer, about the newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
-- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), every request rejects. Every request also rejects if the service fails to start or to take an update, or the worker raises an error before it is ready. Dispose of that client and connect to a new worker.
+- Only one error check per document waits at a time; further requests join it and get its answer, about that document's newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
+- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), the first service fails to start, or the worker raises an error before it is ready, every request rejects: dispose of the client and connect to a new worker. A later document that fails to start, or whose service fails to take an update, rejects only its own requests: dispose of that client and `open()` another. If the first document's service fails to take an update, replace the worker.
 
 ## Licence
 

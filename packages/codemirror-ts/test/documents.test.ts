@@ -260,6 +260,114 @@ describe('the client', () => {
   });
 });
 
+describe('clients on one worker', () => {
+  const connected = (create: () => TypeService | Promise<TypeService>) => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    serve(channel.port2, create);
+    return connect(channel.port1);
+  };
+  const real = () => {
+    const registry = ts.createDocumentRegistry(true);
+    return () => createTypeService({ ts, libs, registry });
+  };
+
+  it('each answer about their own source', async () => {
+    const one = connected(real());
+    const two = one.open();
+    const three = two.open();
+    one.update('const a: number = 1;');
+    two.update("const b: number = 'two';");
+    three.update('const c = 3;\nc.');
+    await Promise.all([one.ready, two.ready, three.ready]);
+    expect(await one.diagnostics()).toEqual([]);
+    expect((await two.diagnostics()).map((item) => item.code)).toEqual([2322]);
+    expect((await three.completions(15)).items.map((item) => item.label)).toContain('toFixed');
+    expect((await two.hover(6))?.text).toBe('const b: number');
+    one.dispose();
+  });
+
+  it('closes only the document of a disposed client', async () => {
+    const { calls, create } = recorded();
+    const one = connected(create);
+    const two = one.open();
+    const three = one.open();
+    await Promise.all([two.ready, three.ready]);
+    two.dispose();
+    two.dispose();
+    await expect(two.hover(0)).rejects.toThrow('disposed');
+    await expect(three.hover(0)).resolves.toBeNull();
+    await expect(one.hover(0)).resolves.toBeNull();
+    await settle();
+    expect(calls.filter((call) => call.endsWith('dispose'))).toEqual(['1 dispose']);
+    one.dispose();
+  });
+
+  it('ends every client when the first is disposed', async () => {
+    const { calls, create } = recorded();
+    const one = connected(create);
+    const two = one.open();
+    await two.ready;
+    const waiting = two.diagnostics();
+    one.dispose();
+    await expect(waiting).rejects.toThrow('disposed');
+    await expect(two.hover(0)).rejects.toThrow('disposed');
+    two.dispose();
+    const late = one.open();
+    await expect(late.ready).rejects.toThrow('disposed');
+    await expect(late.diagnostics()).rejects.toThrow('disposed');
+    await settle();
+    expect(calls.filter((call) => call.endsWith('dispose')).sort()).toEqual(['0 dispose', '1 dispose']);
+  });
+
+  it('opens nothing from a client that was disposed', async () => {
+    const { create, made } = recorded();
+    const one = connected(create);
+    const two = one.open();
+    await two.ready;
+    two.dispose();
+    const late = two.open();
+    await expect(late.ready).rejects.toThrow('disposed');
+    await expect(late.open().hover(0)).rejects.toThrow('disposed');
+    await settle();
+    expect(made()).toBe(2);
+    one.dispose();
+  });
+
+  it('keeps the others when one cannot be made', async () => {
+    const { create } = recorded();
+    let count = 0;
+    const one = connected(() => {
+      if (count++ === 1) throw new Error('no room');
+      return create();
+    });
+    const two = one.open();
+    const three = one.open();
+    await expect(two.ready).rejects.toThrow('no room');
+    await expect(two.hover(0)).rejects.toThrow('no room');
+    await expect(three.ready).resolves.toBeUndefined();
+    await expect(one.hover(0)).resolves.toBeNull();
+    one.dispose();
+  });
+
+  it('opened from a worker that failed are failed too', async () => {
+    const one = connected(() => Promise.reject(new Error('no libraries')));
+    const early = one.open();
+    await expect(early.ready).rejects.toThrow('no libraries');
+    await expect(one.open().ready).rejects.toThrow('no libraries');
+    one.dispose();
+  });
+
+  it('give up on their own if never opened', async () => {
+    const port: Port = { postMessage() {}, onmessage: null };
+    const one = connect(port, { readyTimeoutMs: 30 });
+    port.onmessage?.({ data: { type: 'ready', protocol: 2 } });
+    await expect(one.open().ready).rejects.toThrow('not ready within 30 ms');
+    await expect(one.ready).resolves.toBeUndefined();
+    one.dispose();
+  });
+});
+
 describe('services that share a registry', () => {
   const shared = (registry: ts.DocumentRegistry, source: string, globals?: string) => {
     const service = createTypeService({ ts, libs, globals, registry });

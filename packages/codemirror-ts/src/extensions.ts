@@ -13,6 +13,12 @@ import { EditorView, hoverTooltip, type Tooltip, ViewPlugin, type ViewUpdate } f
 import type { TypeClient } from './client.js';
 
 export interface TypescriptOptions {
+  /** Suggestions as you type. On unless `false`; off, the editor's other completion sources are left alone. */
+  completions?: boolean;
+  /** Underlines under errors. On unless `false`. */
+  errors?: boolean;
+  /** Types on hover. On unless `false`. */
+  hover?: boolean;
   /** How long typing must pause before errors are checked, in milliseconds. 300 unless set. */
   errorDelayMs?: number;
 }
@@ -63,7 +69,7 @@ export function sourceSync(client: TypeClient) {
 
 type Sync = ReturnType<typeof sourceSync>;
 
-// The editor each client serves. A worker holds one source, so a second editor on the same client would be answered
+// The editor each client serves. A client holds one source, so a second editor on the same client would be answered
 // about the first one's text.
 const served = new WeakMap<TypeClient, object>();
 // Editors that were turned away stay so, even once the client is free, until they claim it themselves: they have
@@ -182,20 +188,22 @@ const theme = EditorView.baseTheme({
 });
 
 /**
- * Suggestions, error underlines and types on hover for a TypeScript editor. The editor still needs a language
- * extension for highlighting. The suggestions replace any other completion source.
+ * Suggestions, error underlines and types on hover for a TypeScript editor, each of which can be switched off. The
+ * editor still needs a language extension for highlighting. The suggestions replace any other completion source.
  *
- * Give each editor its own client and worker. A second editor on a client that is in use gets no answers, and an
- * error in the console says why.
+ * Give each editor its own client: `client.open()` makes more on the same worker. A second editor on a client that is
+ * in use gets no answers, and an error in the console says why.
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
+  const { completions = true, errors = true, hover = true, errorDelayMs = 300 } = options;
+  if (!completions && !errors && !hover) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);
     if (release) {
       sync.forget();
       sync(view.state);
-    } else console.error('typescript(client): this client already serves another editor; connect one per editor');
+    } else console.error('typescript(client): this client already serves another editor; use client.open() for each');
     return {
       update(update: ViewUpdate) {
         if (release && update.docChanged) sync(update.state);
@@ -205,10 +213,9 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
   });
   return [
     follow,
-    escapeStays,
-    autocompletion({ override: [completionSource(client, sync)] }),
-    linter(lintSource(client, sync), { delay: options.errorDelayMs ?? 300 }),
-    hoverTooltip(hoverSource(client, sync)),
+    completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync)] })] : [],
+    errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
+    hover ? hoverTooltip(hoverSource(client, sync)) : [],
     theme,
   ];
 }
