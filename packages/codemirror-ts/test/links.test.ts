@@ -196,6 +196,54 @@ describe.each([
     expect(() => createTypeService(options([], [['node_modules/shop.d.ts', to]]))).toThrow('a library or the globals');
   });
 
+  const NUMBER = 'export declare const price: number;';
+  const STRING = 'export declare const price: string;';
+
+  it('sees a change to a file supplied only under a link', () => {
+    const typed = service([['node_modules/shop/index.d.ts', NUMBER]], [['node_modules/shop', 'packages/shop']]);
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+    typed.addFile('node_modules/shop/index.d.ts', STRING);
+    expect(typed.diagnostics()).toEqual([]);
+  });
+
+  it('answers with the copy supplied last of those under several links to one path', () => {
+    const typed = service(
+      [
+        ['node_modules/other/index.d.ts', NUMBER],
+        ['node_modules/shop/index.d.ts', NUMBER],
+      ],
+      [
+        ['node_modules/other', 'store'],
+        ['node_modules/shop', 'store'],
+      ],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+    typed.addFile('node_modules/other/index.d.ts', STRING);
+    expect(typed.diagnostics()).toEqual([]);
+  });
+
+  it('reads a package.json supplied at both paths at the linked one', () => {
+    const typed = service(
+      [
+        ['node_modules/shop/package.json', '{ "types": "x.d.ts" }'],
+        ['store/package.json', '{ "types": "y.d.ts" }'],
+        ['store/x.d.ts', NUMBER],
+        ['store/y.d.ts', STRING],
+      ],
+      [['node_modules/shop', 'store']],
+    );
+    expect(codes(typed.diagnostics())).toEqual([MISMATCH]);
+  });
+
+  it('refuses names differing only in case from where a supplied file counts as being', () => {
+    const links: [string, string][] = [['node_modules/shop', 'p']];
+    const before = createTypeProject(options([['node_modules/shop/index.ts', '']], links));
+    expect(() => before.file('p/Index.ts')).toThrow('differs only in case');
+    const after = createTypeProject(options([], links));
+    after.file('p/index.ts');
+    expect(() => after.addFile('node_modules/shop/Index.ts', '')).toThrow('differs only in case');
+  });
+
   it('keeps links under preserveSymlinks', () => {
     const typed = createTypeService({ ...options(), compilerOptions: { preserveSymlinks: true } });
     typed.update(SOURCE);

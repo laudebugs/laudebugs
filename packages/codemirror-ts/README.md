@@ -209,9 +209,9 @@ service.diagnostics(); // []
 
 - A linked path must have a `node_modules` part, because only there does TypeScript ask where a link leads. The service turns `preserveSymlinks` off, so setting it changes nothing.
 - A link covers its path and everything under it. Where links overlap, the longest path wins, and the path it leads to is looked up in the links again.
-- A file supplied only under a link counts as being at the real path. A pack of a linked folder, for example, may hold the folder's `package.json` only at the linked path. Where both paths hold a file, modules load from the real one.
+- A file supplied only under a link counts as being at the real path. A pack of a linked folder, for example, may hold the folder's `package.json` only at the linked path. Where both paths hold a file, each is read at its own path: the linked `package.json` chooses a package's entry, and the module then loads from the real path. Of copies supplied under several links to one path, the one supplied last answers there.
 - A linked package finds its own dependencies from its real folder, and `definition` returns real paths.
-- A document cannot be under a link. `createTypeService` and `createTypeProject` throw for a link that leads back to itself, through more than 40 links, or to a library or `globals.d.ts`.
+- A document cannot be under a link. `createTypeService` and `createTypeProject` throw for a link that leads back to itself, starts a chain of more than 40 links, or ends at a library or `globals.d.ts`.
 
 ## Types of packages
 

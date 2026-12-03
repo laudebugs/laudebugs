@@ -205,7 +205,7 @@ const relativePath = (path: string) =>
 // Far more than links in a layout lead through one another.
 const MOST_LINKS_FOLLOWED = 40;
 
-/** How links lead from a path: whether one covers it, and where they end, the path itself where none does. */
+/** Checks the links. Says whether one covers a path, and where they lead from it: the path itself where none does. */
 const follower = (links: ReadonlyMap<string, string>, caller: string) => {
   const refused = (from: string, why: string) => new Error(`${caller}: cannot take the link "${from}": ${why}`);
   /** The longest linked path that is the path or a folder above it. */
@@ -345,7 +345,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   /** Where links lead from one of this service's paths. */
   const target = (name: string) =>
     links.size > 0 && name.startsWith(`${own}/`) ? `${own}/${linked.follow(name.slice(own.length + 1))}` : name;
-  /** By a real path, a file supplied only under a link to it: it counts as being there. */
+  /** Maps a real path to a file supplied under a link to it, which counts as being at the real path. */
   const standIns = new Map<string, string>();
   /** The path whose text answers for a path: its own where a file is there, even under a link. */
   const held = (name: string) => {
@@ -361,10 +361,14 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     const open = opened.get(path.toLowerCase());
     if (open !== undefined && open !== path) throw refused(`it differs only in case from "${open}"`);
     const full = `${own}/${path}`;
+    const real = target(full);
+    const behind = real.slice(own.length + 1);
+    const twin = opened.get(behind.toLowerCase());
+    if (twin !== undefined && twin !== behind) throw refused(`where it leads differs only in case from "${twin}"`);
     if (supplied.get(full) === text) return false;
     supplied.set(full, text);
-    const real = target(full);
-    if (real !== full && !standIns.has(real)) standIns.set(real, full);
+    // Of several files supplied under links to one path, the last one supplied answers there.
+    if (real !== full) standIns.set(real, full);
     // The project's file there stands in for it until disposed of.
     if (open !== undefined) return false;
     write(full, text);
@@ -389,7 +393,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
     getDefaultLibFileName: () => '/lib.d.ts',
     fileExists: (name) => files.has(held(name)),
     readFile: (name) => files.get(held(name)),
-    // One name for each file, folders too: TypeScript resolves what a file imports from where its real path is.
+    // Gives each file and folder one name: TypeScript resolves what a file imports from where its real path is.
     realpath: target,
   };
   // A registry of its own where none is given, so that a service made anew parses nothing twice.
@@ -644,7 +648,10 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       }
       if (linked.covers(name)) throw new Error(`${caller}: fileName "${name}" is under a link`);
       const full = `${own}/${name}`;
-      const twin = [...supplied.keys()].find((path) => path !== full && path.toLowerCase() === full.toLowerCase());
+      const lowered = full.toLowerCase();
+      const twin = [...supplied.keys(), ...standIns.keys()].find(
+        (path) => path !== full && path.toLowerCase() === lowered,
+      );
       if (twin !== undefined) {
         throw new Error(`${caller}: fileName "${name}" differs only in case from "${twin.slice(own.length + 1)}"`);
       }
