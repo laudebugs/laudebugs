@@ -110,7 +110,7 @@ Without the `dom` library there is no `document`, `window` or `console`; add `'d
 
 ## Several services
 
-Services given one registry, with the same `target`, parse each library once between them. Each still sees only its own source and globals.
+Services given one registry, with the same `target`, `module` and `jsx` options, parse each library once between them. Each still sees only its own source and globals.
 
 ```ts
 const registry = ts.createDocumentRegistry(true);

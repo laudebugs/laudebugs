@@ -49,8 +49,8 @@ export interface TypeServiceOptions {
   /** Ends in `.ts` or `.tsx`. */
   fileName?: string;
   /**
-   * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`
-   * matches parse each library once between them. Each service still sees only its own source and globals.
+   * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
+   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source and globals.
    */
   registry?: ts.DocumentRegistry;
 }
