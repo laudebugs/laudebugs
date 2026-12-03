@@ -23,6 +23,8 @@ To rehearse the plan and the pack without publishing: `gh workflow run release.y
 | Environment `release` → deployment branches | Selected: the **branch** `main` |
 | Environment `release` → required reviewers | None, so publishing does not wait |
 
+`main` may require signed commits: GitHub signs the version commit, which is authored by the token's owner.
+
 ## Prereleases
 
 `pnpm changeset pre enter alpha`, committed in a pull request, makes following versions `x.y.z-alpha.n` on the `alpha` dist-tag; `pnpm changeset pre exit` ends it. The mode applies to the whole repository. A package added at a version such as `0.1.0-alpha.0` with no changeset is published exactly so.

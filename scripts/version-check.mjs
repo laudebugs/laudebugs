@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that a version commit changes only what versioning changes, before a token with write access pushes it.
+// Checks that a version commit changes only what versioning changes, before a token with write access recreates it through the API.
 //   node scripts/version-check.mjs <base> <head>
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -50,18 +50,22 @@ export function problems(changes, show) {
   return found;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [base, head] = process.argv.slice(2);
-  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
-  const changes = git('diff', '--raw', '--no-renames', base, head)
+/** The entries of `git diff --raw --no-renames`, each line ":100644 100644 <old> <new> M<tab>path". */
+export function parseRawDiff(text) {
+  return text
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      // ":100644 100644 <old> <new> M<tab>path"
       const [meta, path] = line.split('\t');
       const [, mode, , , status] = meta.split(' ');
       return { status, mode, path };
     });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [base, head] = process.argv.slice(2);
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
+  const changes = parseRawDiff(git('diff', '--raw', '--no-renames', base, head));
   const found = problems(changes, (rev, path) => git('show', `${rev === 'base' ? base : head}:${path}`));
   for (const problem of found) console.error(problem);
   process.exit(found.length > 0 ? 1 : 0);
