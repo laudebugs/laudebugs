@@ -44,7 +44,7 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 ## 4. Decisions
 
 - **D1. Files by path, not a file system from the application.** The issue offers both. A pack is already a map of files and links, and with files the service knows when anything changes (opinion: the simpler way to keep its caches right).
-- **D2. A path is relative**, with `/` between parts: no empty part, `.`, `..`, backslash or leading `/`, and no first part beginning with `~`, which the service keeps for itself. `files` and `addFile` take any such path, whatever its extension, except a library's or the globals'. Supplied paths are told apart by case.
+- **D2. A path is relative**, with `/` between parts: no empty part, `.`, `..`, backslash or leading `/`, and no part beginning with `~`, which the service keeps for itself. `files` and `addFile` take any such path, whatever its extension, except a library's or the globals'. Supplied paths are told apart by case.
 - **D3. `links`**, an option of `createTypeService` and `createTypeProject`, maps a linked path to its target.
   - A linked path has a `node_modules` part, because only there does TypeScript ask for the real path; elsewhere one file would be loaded twice. `preserveSymlinks` is forced off for the same reason.
   - A link covers its path and everything under it. Where links overlap, the longest path wins, and the path it leads to is looked up in the links again.

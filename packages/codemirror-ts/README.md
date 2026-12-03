@@ -165,7 +165,7 @@ const prices = client.open({ group: 'post-1', name: 'prices.ts' });
 const main = client.open({ group: 'post-1', name: 'main.ts' }); // import { price } from './prices';
 ```
 
-Here `options` is your function returning what `createTypeService` takes. Give each editor its own client, as for any other; the client `connect` returned is in no group. When one document changes, opens or closes, the editors of the others in its group check their errors and answer their `// ^?` comments again after `errorDelayMs`. Without CodeMirror, `client.onStale(listener)` says when. A name is a relative path, such as `main.ts` or `examples/a.ts`; one is used once in a group, and a second document asking for it is refused. `declare global` reaches the group and no further. Go to definition on an imported name calls `onDefinition` with the other file's name.
+Here `options` is your function returning what `createTypeService` takes. Give each editor its own client, as for any other; the client `connect` returned is in no group. When one document changes, opens or closes, the editors of the others in its group check their errors and answer their `// ^?` comments again after `errorDelayMs`. Without CodeMirror, `client.onStale(listener)` says when. A name is a relative path, such as `main.ts` or `examples/a.ts`. Each name, whatever the case of its letters, belongs to one document of a group; a second document asking for it is refused. `declare global` reaches the group and no further. Go to definition on an imported name calls `onDefinition` with the other file's name.
 
 With `typescript(client, { autoImport: true })`, suggestions also include what the other files of the group export, and what supplied packages already imported export, each shown with its module. Accepting one inserts the name and its import as one change, so one undo removes both. If the text changes in the moment before the worker says what to import, only the name goes in, or nothing if you are no longer typing that word. It is off unless switched on. With the service itself, ask `completions(position, { autoImport: true })`; `details` of such an entry returns `edits`.
 
@@ -173,7 +173,7 @@ Without a worker, `createTypeProject(options).file('prices.ts')` returns a servi
 
 ## Files and folders
 
-A source can sit in a folder and import files you supply, each at a relative path: no leading `/`, no `.` or `..` part, and not a library's path or `globals.d.ts`.
+A source can sit in a folder and import files you supply, each at a relative path with `/` between its parts. Refused are a leading `/`; an empty, `.` or `..` part; a part beginning with `~`; a backslash; a library's path or `globals.d.ts`; and a path that differs only in case from an open document's.
 
 ```ts
 const service = createTypeService({
@@ -187,7 +187,9 @@ service.update("import { check } from './lib/check.ts';\ncheck(1);");
 service.diagnostics(); // []
 ```
 
-`addFile` adds or replaces one later. A supplied file is only checked through what imports it. A document, or `fileName`, may take the path of a supplied `.ts` or `.tsx` file: it starts with that file's text, the others in its project see its edits, and once it is disposed of they see the supplied text again. `addFile` for that path meanwhile changes only what comes back. Through a worker, such a document keeps the supplied text until the page sends it a source, as a CodeMirror editor does at once.
+`addFile` adds or replaces a file later. A supplied file is read only where something imports it, and its own errors are not reported.
+
+A document, or `fileName`, may take the path of a supplied `.ts` or `.tsx` file. The document starts with that file's text, and the other files of its project see its edits. Once it is disposed of, they see the supplied text again. Calling `addFile` for that path in the meantime changes only the text they will see then. Through a worker, such a document holds the supplied text only until the page sends a source. A CodeMirror editor sends its own text as soon as it is made, so give the editor the supplied text if that is what it should show.
 
 ## Types of packages
 
@@ -215,6 +217,7 @@ TypeScript is large and its first answers are slow, so run it off the main threa
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
 - The first document's service is warmed up before the first client's `ready` resolves.
+- A service is given no source before the page sends one, so a service of your own may be asked questions before its first `update`. The first document's service is given an empty one if it fails to answer without it.
 - `addFile` and `imports` requests are served before everything else, and typing does not cancel them.
 - Questions about a position (completions, hovers, details, signature help and definitions) are answered before a waiting error check or queries request, but at most four before those get their turn.
 - A question about a position still waiting when the source changes comes back empty, since its position no longer means anything.

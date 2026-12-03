@@ -140,9 +140,9 @@ export interface TypeService {
   definition?(position: number): Definition[];
   /**
    * Adds a file the source may import, or replaces it, at a relative path such as `lib/check.ts` or
-   * `node_modules/pkg/index.d.ts`: no leading `/`, no `.` or `..` part. Imports are resolved among these as a bundler
-   * would; nothing is fetched. In a project, every file sees it. Where a file of the project is at that path, it keeps
-   * its own text until it is disposed of.
+   * `node_modules/pkg/index.d.ts`; the README says which paths are refused. Imports are resolved among these as a
+   * bundler would; nothing is fetched. In a project, every file sees it. While a file of the project is at that path,
+   * its text stands; the supplied text takes over once it is disposed of.
    */
   addFile?(path: string, text: string): boolean | undefined;
   /**
@@ -192,9 +192,9 @@ const SOURCE_NAME = /[^/]\.tsx?$/;
 const DECLARATION_FILE = /\.d\.(?:.*\.)?ts$|\.d\.tsx$/i;
 const GLOBALS = 'globals.d.ts';
 
-// A first part beginning with `~` is kept for the folders of services that share a registry.
+// Parts beginning with `~` are kept for the folders of services that share a registry, so that no other path holds one.
 const relativePath = (path: string) =>
-  !path.startsWith('~') && !path.includes('\\') && path.split('/').every((part) => !['', '.', '..'].includes(part));
+  !path.includes('\\') && path.split('/').every((part) => !['', '.', '..'].includes(part) && !part.startsWith('~'));
 
 /** The package a module specifier names, or undefined for a path or a package's own `#` name. */
 const packageOf = (specifier: string) => {
@@ -353,8 +353,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   // TypeScript names a file in some messages; the service's own folder is no business of the reader's.
   const message = (text: string | ts.DiagnosticMessageChain) => {
     const flat = compiler.flattenDiagnosticMessageText(text, '\n');
-    // Only where a path begins with it: a supplied path may hold the same characters further on.
-    return own ? flat.replace(new RegExp(`(?<=^|[\\s"'(])${own}/`, 'g'), '/') : flat;
+    return own ? flat.replaceAll(`${own}/`, '/') : flat;
   };
 
   let ended = false;

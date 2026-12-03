@@ -82,7 +82,7 @@ describe.each([
     expect(codes(main.diagnostics())).toEqual([MISMATCH]);
   });
 
-  it.each(['', '/a.ts', 'a/../b.ts', './a.ts', 'a//b.ts', 'a\\b.ts', 'a/', '~document1/a.ts'])(
+  it.each(['', '/a.ts', 'a/../b.ts', './a.ts', 'a//b.ts', 'a\\b.ts', 'a/', '~document1/a.ts', 'x /~document7/y.ts'])(
     'refuses the path %j',
     (path) => {
       const typed = createTypeService(options());
@@ -148,11 +148,10 @@ describe.each([
     expect(codes(main.diagnostics())).toEqual([MISMATCH]);
   });
 
-  it('shortens only its own folder in a message', () => {
-    const typed = service('a.ts', "import * as x from './deep/~document1/y';\nconst n: number = x;", [
-      ['deep/~document1/y.ts', CHECK],
-    ]);
-    expect(typed.diagnostics()[0]?.message).toContain('"/deep/~document1/y"');
+  it('keeps its supplied files to itself', () => {
+    const files: [string, string][] = [['examples/lib/check.ts', CHECK]];
+    expect(codes(service('examples/a.ts', SOURCE, files).diagnostics())).toEqual([MISMATCH]);
+    expect(codes(service('examples/a.ts', SOURCE).diagnostics())).toEqual([MISSING]);
   });
 });
 
@@ -184,6 +183,31 @@ describe('a supplied file through a worker', () => {
     expect(codes(await grouped.diagnostics())).toEqual([MISMATCH]);
     grouped.update('');
     expect(await grouped.diagnostics()).toEqual([]);
+  });
+
+  it('starts a service of its own that answers nothing before its first update', async () => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    serve(channel.port2, () => {
+      let source: string | undefined;
+      const answer = <T>(value: T) => {
+        if (source === undefined) throw new Error('no source yet');
+        return value;
+      };
+      return {
+        update(text) {
+          source = text;
+        },
+        diagnostics: () => answer([]),
+        completions: (at) => answer({ from: at, to: at, items: [] }),
+        hover: () => answer(null),
+        dispose() {},
+      };
+    });
+    const client = connect(channel.port1);
+    await client.ready;
+    client.update('x');
+    expect(await client.diagnostics()).toEqual([]);
   });
 
   it('takes a source sent before the worker is ready', async () => {

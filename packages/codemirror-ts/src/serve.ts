@@ -53,11 +53,21 @@ const ABOUT_A_POSITION: readonly string[] = ['completions', 'hover', 'details', 
 // With an error check or queries waiting, this many questions are answered at most before it gets its turn.
 const QUESTIONS_BEFORE_A_CHECK = 4;
 
-/** With no source to put back afterwards, warms on the text the service starts with. */
-const warm = (service: TypeService, restorable: boolean) => {
-  if (restorable) service.update(WARM_UP);
-  service.completions(restorable ? WARM_UP.length : 0);
+const warm = (service: TypeService, source: string | undefined) => {
+  if (source === undefined) {
+    // On the text the service starts with, which a warm-up text would lose.
+    try {
+      service.completions(0);
+      service.diagnostics();
+      return;
+    } catch {
+      // A service of the application's own may answer nothing before its first update: it is warmed as an empty one.
+    }
+  }
+  service.update(WARM_UP);
+  service.completions(WARM_UP.length);
   service.diagnostics();
+  if (source === undefined) service.update('');
 };
 
 /**
@@ -253,7 +263,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     } else made = await create();
     if (gone()) return made.dispose();
     try {
-      if (first) warm(made, document.source !== undefined);
+      if (first) warm(made, document.source);
       if (document.source !== undefined) made.update(document.source);
     } catch (error) {
       made.dispose();

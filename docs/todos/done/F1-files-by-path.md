@@ -104,7 +104,8 @@ None known.
 
 2026-12-03. Built as described, with these choices:
 
-- A document with no source yet is warmed on the text its service starts with, since there is nothing to put back after a warm-up text.
+- When no source has arrived, the worker warms its first document on the text the service starts with, since it could not put that text back after a warm-up text.
+- Review: no part of a path may begin with `~`, not only the first (the edge-case table says first).
 - `globals.ts` stays refused as a document name and may be supplied as a file.
 - `addFile` refuses a path that differs only in case from an open document's.
 
