@@ -39,7 +39,7 @@ Found 2026-12-02 while adding the first tests. The behaviour predates the restru
 
 - [x] Write a failing test for each.
 - [x] Fix each, and update the README tables.
-- [x] The owner picks the version number: the `DeepPartial` change is visible to users.
+- [x] Version number: the session picked a minor release (0.4.0) while finishing all remaining tasks as the owner asked; the owner did not pick it.
 
 ## Edge cases (must be covered)
 

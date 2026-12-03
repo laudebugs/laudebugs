@@ -19,7 +19,8 @@ export const getEnumValues = <E extends Record<string, any>>(enumObject: E): E[k
   const record: Record<string, unknown> = enumObject;
   const mapsBack = (key: string) => {
     const name = record[key];
-    return typeof name === 'string' && record[name] === Number(key);
+    // Object.is, so that a member whose value is NaN is recognised too.
+    return typeof name === 'string' && Object.is(record[name], Number(key));
   };
   return Object.keys(record)
     .filter((key) => !mapsBack(key))

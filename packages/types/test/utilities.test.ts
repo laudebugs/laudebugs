@@ -44,6 +44,14 @@ describe('helpers', () => {
     expect(getEnumValues({ 1: 'one', 2: 'two' })).toEqual(['one', 'two']);
   });
 
+  it('getEnumValues leaves out the name of a NaN member', () => {
+    enum Odd {
+      // biome-ignore lint/style/useLiteralEnumMembers: a NaN member is the case under test
+      None = Number.NaN,
+    }
+    expect(getEnumValues(Odd)).toEqual([Number.NaN]);
+  });
+
   it('filterKeys keeps the key names that match', () => {
     expect(filterKeys({ aOne: /x/, aTwo: /y/, b: /z/ }, /^a/)).toEqual(['aOne', 'aTwo']);
   });
@@ -73,6 +81,34 @@ describe('helpers', () => {
     expect(getConstructorParams(Defaults)).toHaveLength(2);
   });
 
+  it('getConstructorParams is not misled by strings, comments, nested classes or other methods of that name', () => {
+    class Base {}
+    class Tricky extends Base {
+      label = 'constructor(wrong)';
+      shape = {
+        constructor(nested: number) {
+          return nested;
+        },
+      };
+      static make() {
+        return class {
+          constructor(readonly inner: number) {}
+        };
+      }
+      constructor(
+        // first, the (real one
+        readonly separator = ',',
+        /* then, another) */ readonly end = ')',
+      ) {
+        super();
+      }
+    }
+    const found = getConstructorParams(Tricky);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatch(/^separator = ["'],["']$/);
+    expect(found[1]).toMatch(/^end = ["']\)["']$/);
+  });
+
   it('getConstructorParams is empty for a class without its own constructor or without parameters', () => {
     class Bare {
       run(a: number) {
@@ -80,6 +116,7 @@ describe('helpers', () => {
       }
     }
     class Empty {
+      // biome-ignore lint/complexity/noUselessConstructor: an empty constructor is the case under test
       constructor() {}
     }
     expect(getConstructorParams(Bare)).toEqual([]);
@@ -100,6 +137,25 @@ describe('types', () => {
     expectTypeOf<NonNullable<NonNullable<DeepPartial<Source>['a']>['run']>>().toEqualTypeOf<() => string>();
     void empty;
     void nested;
+  });
+
+  it('DeepPartial leaves built-in objects, Function and branded primitives whole', () => {
+    type Id = string & { readonly brand: 'id' };
+    type Source = {
+      when: Date;
+      seen: Map<string, number>;
+      make: Constructable<Date>;
+      // biome-ignore lint/complexity/noBannedTypes: Function is the type under test
+      run: Function;
+      id: Id;
+      bytes: Uint8Array;
+    };
+    expectTypeOf<Required<DeepPartial<Source>>>().toEqualTypeOf<Source>();
+  });
+
+  it('filterKeys names numeric keys and the keys of every member of a union', () => {
+    expectTypeOf(filterKeys({ 1: 'a', b: 2 }, /1/)).toEqualTypeOf<('1' | 'b')[]>();
+    expectTypeOf(filterKeys({} as { a: 1 } | { b: 2 }, /./)).toEqualTypeOf<('a' | 'b')[]>();
   });
 
   it('filterKeys returns key names of the object', () => {
