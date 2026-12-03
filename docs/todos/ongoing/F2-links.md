@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `F2` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [plan](../../plans/codemirror-ts-project-files.md), D3, D9 |
 | Depends on | F1 |
 | ADRs | None |
