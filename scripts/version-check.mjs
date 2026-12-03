@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that a version commit changes only what versioning changes, before a token with write access pushes it.
+// Checks that a version commit changes only what versioning changes, before a token with write access recreates it through the API.
 //   node scripts/version-check.mjs <base> <head>
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';

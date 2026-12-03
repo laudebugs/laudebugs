@@ -22,13 +22,22 @@ export function fileChanges(changes, read) {
   };
 }
 
-function main([base, head, branch]) {
-  const repo = process.env.REPO;
-  if (!base || !head || !branch || !repo) throw new Error('usage: REPO=owner/name version-commit.mjs <base> <head> <branch>');
-  const git = (...args) => execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
+/**
+ * `git(...args)` returns the output bytes; `gh(args, input)` returns the trimmed text, and throws what gh printed
+ * when a call fails.
+ */
+export function signedCommit({ base, head, branch, repo }, { git, gh, warn = console.warn }) {
   const text = (...args) => git(...args).toString().trim();
-  const gh = (args, input) => execFileSync('gh', args, { input, encoding: 'utf8' }).trim();
-  const exists = (ref) => spawnSync('gh', ['api', `repos/${repo}/git/ref/heads/${ref}`], { stdio: 'ignore' }).status === 0;
+  const exists = (ref) => {
+    try {
+      gh(['api', `repos/${repo}/git/ref/heads/${ref}`]);
+      return true;
+    } catch (error) {
+      // Only "not found" means absent; anything else, such as a refused token, must stop here with its own message.
+      if (String(error.message).includes('HTTP 404')) return false;
+      throw error;
+    }
+  };
   const point = (ref, sha) => {
     if (exists(ref)) gh(['api', '-X', 'PATCH', `repos/${repo}/git/refs/heads/${ref}`, '-f', `sha=${sha}`, '-F', 'force=true']);
     else gh(['api', `repos/${repo}/git/refs`, '-f', `ref=refs/heads/${ref}`, '-f', `sha=${sha}`]);
@@ -38,19 +47,40 @@ function main([base, head, branch]) {
   const changes = parseRawDiff(text('diff', '--raw', '--no-renames', base, head));
   const staging = `${branch}-staging`;
   point(staging, baseSha);
-  const input = {
-    branch: { repositoryNameWithOwner: repo, branchName: staging },
-    expectedHeadOid: baseSha,
-    message: { headline: text('log', '-1', '--format=%s', head) },
-    fileChanges: fileChanges(changes, (path) => git('show', `${head}:${path}`)),
+  try {
+    const input = {
+      branch: { repositoryNameWithOwner: repo, branchName: staging },
+      expectedHeadOid: baseSha,
+      message: { headline: text('log', '-1', '--format=%s', head) },
+      fileChanges: fileChanges(changes, (path) => git('show', `${head}:${path}`)),
+    };
+    const answer = JSON.parse(gh(['api', 'graphql', '--input', '-'], JSON.stringify({ query: MUTATION, variables: { input } })));
+    const oid = answer.data?.createCommitOnBranch?.commit?.oid;
+    if (!oid) throw new Error(`GitHub made no commit: ${JSON.stringify(answer.errors ?? answer)}`);
+    const verified = gh(['api', `repos/${repo}/commits/${oid}`, '--jq', '.commit.verification.verified']);
+    if (verified !== 'true') throw new Error(`commit ${oid} is not signed`);
+    point(branch, oid);
+    return oid;
+  } finally {
+    // A leftover staging branch is harmless, since the next run moves it, so failing to delete it stops nothing.
+    try {
+      gh(['api', '-X', 'DELETE', `repos/${repo}/git/refs/heads/${staging}`]);
+    } catch (error) {
+      warn(`could not delete ${staging}: ${error.message}`);
+    }
+  }
+}
+
+function main([base, head, branch]) {
+  const repo = process.env.REPO;
+  if (!base || !head || !branch || !repo) throw new Error('usage: REPO=owner/name version-commit.mjs <base> <head> <branch>');
+  const git = (...args) => execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
+  const gh = (args, input) => {
+    const run = spawnSync('gh', args, { input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (run.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(' ')}: ${(run.stderr || run.error?.message || '').trim()}`);
+    return run.stdout.trim();
   };
-  const answer = JSON.parse(gh(['api', 'graphql', '--input', '-'], JSON.stringify({ query: MUTATION, variables: { input } })));
-  const oid = answer.data?.createCommitOnBranch?.commit?.oid;
-  if (!oid) throw new Error(`GitHub made no commit: ${JSON.stringify(answer.errors ?? answer)}`);
-  const verified = gh(['api', `repos/${repo}/commits/${oid}`, '--jq', '.commit.verification.verified']);
-  if (verified !== 'true') throw new Error(`commit ${oid} is not signed`);
-  point(branch, oid);
-  gh(['api', '-X', 'DELETE', `repos/${repo}/git/refs/heads/${staging}`]);
+  const oid = signedCommit({ base, head, branch, repo }, { git, gh });
   console.log(`${branch} is at the signed commit ${oid}`);
 }
 
