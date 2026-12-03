@@ -37,11 +37,16 @@ Conventional Commits: `type(scope): summary`. Summary is imperative, lowercase, 
 
 ## Review
 
-1. A PR that changes code gets `/code-review high <PR#>` on Opus, without `--comment`, so findings stay out of PR comments. Where that cannot run, use a subagent with `model: opus` and `effort: high`.
+1. A PR that changes code gets `/code-review <effort> <PR#>` without `--comment`, so findings stay out of PR comments. Where that cannot run on the model below, use a subagent with that `model` and `effort`.
+
+   | PR | Model | Effort |
+   |---|---|---|
+   | Small: under 200 changed lines, not counting lockfiles | Sonnet | medium |
+   | Larger | Opus | high |
 2. Fix findings in new commits; each message lists the findings it fixes. A regression test for a finding should fail on the pre-fix code.
 3. More than 6 confirmed findings: run a second, lower-effort review. A finding shown false does not count.
 4. Every PR with prose gets `/writing-review` after the code is final.
-5. Code changed after a review gets the review of step 1 again before merging, scoped to the new commits. After that second round, remaining findings are fixed or listed in the PR description as follow-ups.
+5. Code changed after a review gets the review of step 1 again before merging, scoped to the new commits and sized by them. After that second round, remaining findings are fixed or listed in the PR description as follow-ups.
 6. Reviewer order: correctness and safety, API surface, boundaries, tests, then docs and style. Leave to tools what a tool can enforce.
 
 ## Squash-merge with an explicit body
