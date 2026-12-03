@@ -142,7 +142,7 @@ export interface TypeService {
    * Adds a file the source may import, or replaces it, at a relative path such as `lib/check.ts` or
    * `node_modules/pkg/index.d.ts`; the README says which paths are refused. Imports are resolved among these as a
    * bundler would; nothing is fetched. In a project, every file sees it. While a file of the project is at that path,
-   * its text stands; the supplied text takes over once it is disposed of.
+   * that file keeps its own text; once it is disposed of, importers see the supplied text.
    */
   addFile?(path: string, text: string): boolean | undefined;
   /**
@@ -570,7 +570,9 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       const lower = name.toLowerCase();
       const base = name.slice(name.lastIndexOf('/') + 1);
       if (!relativePath(name) || !SOURCE_NAME.test(name) || DECLARATION_FILE.test(base)) {
-        throw new Error(`${caller}: fileName "${name}" must be a relative .ts or .tsx path, not a declaration file's`);
+        throw new Error(
+          `${caller}: fileName "${name}" must be a relative .ts or .tsx path with no part beginning with ~, not a declaration file's`,
+        );
       }
       // `globals.ts` would be read for `./globals` in place of the globals.
       if (reserved.has(lower) || lower === 'globals.ts' || opened.has(lower)) {

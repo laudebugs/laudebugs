@@ -232,7 +232,9 @@ describe('failures', () => {
         throw new Error('warm-up failed');
       },
     });
-    const client = start(() => service);
+    // The source is there before the service is: only then does a failing warm-up end the worker.
+    const client = start(() => new Promise((resolve) => setTimeout(() => resolve(service), 20)));
+    client.update('const a = 1;');
     await expect(client.ready).rejects.toThrow('warm-up failed');
     expect(calls).toContain('dispose');
   });

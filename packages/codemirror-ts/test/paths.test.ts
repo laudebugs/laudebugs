@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   collectLibs,
   connect,
@@ -151,7 +151,8 @@ describe.each([
   it('keeps its supplied files to itself', () => {
     const files: [string, string][] = [['examples/lib/check.ts', CHECK]];
     expect(codes(service('examples/a.ts', SOURCE, files).diagnostics())).toEqual([MISMATCH]);
-    expect(codes(service('examples/a.ts', SOURCE).diagnostics())).toEqual([MISSING]);
+    const other: [string, string][] = [['examples/lib/check.ts', "export const check: string = '';"]];
+    expect(service('examples/a.ts', SOURCE, other).diagnostics()).toEqual([]);
   });
 });
 
@@ -208,6 +209,25 @@ describe('a supplied file through a worker', () => {
     await client.ready;
     client.update('x');
     expect(await client.diagnostics()).toEqual([]);
+  });
+
+  it('writes nothing to a service whose warm-up fails, and lets the question say why', async () => {
+    const channel = new MessageChannel();
+    channels.push(channel);
+    const update = vi.fn();
+    serve(channel.port2, () => ({
+      update,
+      diagnostics(): never {
+        throw new Error('too deep');
+      },
+      completions: (at) => ({ from: at, to: at, items: [] }),
+      hover: () => null,
+      dispose() {},
+    }));
+    const client = connect(channel.port1);
+    await client.ready;
+    await expect(client.diagnostics()).rejects.toThrow('too deep');
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('takes a source sent before the worker is ready', async () => {

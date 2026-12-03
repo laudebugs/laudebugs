@@ -55,19 +55,18 @@ const QUESTIONS_BEFORE_A_CHECK = 4;
 
 const warm = (service: TypeService, source: string | undefined) => {
   if (source === undefined) {
-    // On the text the service starts with, which a warm-up text would lose.
+    // Nothing is written to a service that has no source: its file may start with text that could not be put back.
+    // So a failure here is left for the first question to report; a service of the application's own may only be
+    // unable to answer before its first update.
     try {
       service.completions(0);
       service.diagnostics();
-      return;
-    } catch {
-      // A service of the application's own may answer nothing before its first update: it is warmed as an empty one.
-    }
+    } catch {}
+    return;
   }
   service.update(WARM_UP);
   service.completions(WARM_UP.length);
   service.diagnostics();
-  if (source === undefined) service.update('');
 };
 
 /**
