@@ -1,6 +1,6 @@
 {
   "name": "@laudebugs/types",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "Small TypeScript utility types and helpers.",
   "type": "commonjs",
   "main": "dist/index.js",
@@ -30,5 +30,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "prepack": "pnpm run build"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

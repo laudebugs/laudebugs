@@ -1,10 +1,10 @@
 # A TypeScript layer for CodeMirror
 
-- **Status:** Draft
+- **Status:** In progress
 - **Date:** 2026-12-02
-- **Baseline:** `main` at `8ac3e60`, inspected 2026-12-02
+- **Baseline:** `main` at `5346ad2`, inspected 2026-12-02
 - **Asked for by:** the owner
-- **Builds on:** [adopt-scaffold](adopt-scaffold.md)
+- **Builds on:** [adopt-scaffold](adopt-scaffold.md), [publishing](publishing.md)
 - **Todos:** [C1](../todos/ready/C1-codemirror-ts-service.md), [C2](../todos/ready/C2-codemirror-ts-worker.md), [C3](../todos/ready/C3-codemirror-ts-extensions.md)
 
 ## 1. Goal
@@ -13,7 +13,7 @@ A package, `packages/codemirror-ts`, that gives a CodeMirror 6 editor TypeScript
 
 ## 2. What exists today
 
-As of 2026-12-02: this workspace holds `packages/types`. The blog has a CodeMirror 6 editor with line numbers and highlighting, and no type information.
+As of 2026-12-02: this workspace holds `packages/types`, releases go through Changesets, and CI runs on Windows. npm has the owner's placeholder `@laudebugs/codemirror-ts@0.0.0-bootstrap.0`, with a trusted publisher set up that day. The blog has a CodeMirror 6 editor with line numbers and highlighting, and no type information.
 
 A spike on 2026-12-02 (throwaway code, TypeScript 6.0.3, Node 24) built a language service over files held in a `Map`: it reported a syntax error and a type error, completed a property, and gave a hover type. The first check took about 100 ms with the 57 ES2022 library files. Bundled and minified for the browser with esbuild it was 3.6 MB, 1.0 MB gzipped. Those library files are about 50 KB gzipped; `lib.dom.d.ts` alone is about 360 KB. Nothing in the spike ran in a browser.
 
@@ -33,7 +33,8 @@ Read on 2026-12-02.
 - **D4. Three layers with plain data between them:** a synchronous service; a worker protocol of plain messages, with no RPC library; and CodeMirror extensions that talk only to an asynchronous client. Each is testable without a browser.
 - **D5. `typescript` and the `@codemirror/*` packages are peer dependencies**, so a page never carries two copies.
 - **D6. One file at a time, no imports of other packages.** Fetching types for third-party imports is out of scope.
-- **D7. Private package** (`"private": true`) until publishing has its own plan. The owner said not to publish for now (2026-12-02).
+- **D7. Published as `@laudebugs/codemirror-ts`** through the workspace's release workflow, as the owner chose on 2026-12-02 after first saying not to publish.
+- **D8. Versions.** C1 adds the package at `0.1.0-alpha.0` with no changeset, which publishes it to the `alpha` dist-tag. C2 adds no changeset. C3 adds a `minor` changeset, which turns `0.1.0-alpha.0` into `0.1.0` on `latest`.
 
 ## 5. Order of work
 
@@ -45,6 +46,8 @@ Read on 2026-12-02.
 
 ## 6. Risks and open questions
 
-- **How the blog gets the package is not decided.** It lives in another repository and is not published. The choices are publishing it; a git dependency on a subfolder, which needs the package to build on install and has not been tried; or moving it into the blog. This needs the owner before the blog work starts; C1 to C3 do not depend on it.
+- The blog can depend on the published package. Its rule that a dependency be a week old applies, so it can take `0.1.0` a week after release.
+- npm requires the first publish through a new trusted publisher within 2 days, by about 2026-12-04.
+- `latest` points at the placeholder until `0.1.0`.
 - Without the DOM library there are no suggestions for browser APIs. The blog's choice, not the package's.
 - The size was measured with esbuild, not with the blog's bundler.

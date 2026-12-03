@@ -24,7 +24,7 @@ One function returns CodeMirror extensions for completions, error underlines and
 
 **In scope:** the files below.
 
-**Out of scope:** publishing; the blog.
+**Out of scope:** the blog.
 
 ## Target files
 
@@ -62,6 +62,10 @@ Vitest for the sources using `EditorState`; the browser check recorded in the PR
 make check
 make test
 ```
+
+## Release
+
+A `minor` changeset, which releases `0.1.0` (plan D8).
 
 ## Docs to update
 

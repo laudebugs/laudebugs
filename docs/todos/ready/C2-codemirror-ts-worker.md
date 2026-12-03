@@ -24,7 +24,7 @@ The service runs behind `postMessage`, and the page talks to it through a promis
 
 **In scope:** the files below.
 
-**Out of scope:** publishing; the blog.
+**Out of scope:** the blog.
 
 ## Target files
 
@@ -63,6 +63,10 @@ Vitest over a `MessageChannel`.
 make check
 make test
 ```
+
+## Release
+
+No changeset (plan D8).
 
 ## Docs to update
 

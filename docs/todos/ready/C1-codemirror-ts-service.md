@@ -24,13 +24,13 @@ Given TypeScript, the library files and a source string, return diagnostics, com
 
 **In scope:** the files below.
 
-**Out of scope:** publishing; the blog.
+**Out of scope:** the blog.
 
 ## Target files
 
 | File | Change |
 |---|---|
-| `packages/codemirror-ts/package.json`, `tsconfig*.json`, `README.md` | (new) private ESM package; `typescript` as a peer dependency |
+| `packages/codemirror-ts/package.json`, `tsconfig*.json`, `README.md`, `LICENSE` | (new) public ESM package at `0.1.0-alpha.0`; `typescript` as a peer dependency |
 | `packages/codemirror-ts/src/service.ts` | (new) `createTypeService({ ts, libs, compilerOptions, fileName })` with `update`, `diagnostics`, `completions`, `hover` |
 | `packages/codemirror-ts/src/libs.ts` | (new) `collectLibs(names, read)` |
 
@@ -52,7 +52,7 @@ Given TypeScript, the library files and a source string, return diagnostics, com
 
 ## Acceptance criteria
 
-The edge cases hold, and returned values survive `structuredClone`.
+The edge cases hold, returned values survive `structuredClone`, and the packed package imports from a clean folder. After merge, npm's `alpha` tag names `0.1.0-alpha.0`.
 
 ## Tests
 
