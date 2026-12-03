@@ -49,11 +49,16 @@ const KINDS: Record<string, string> = {
 /** Keeps the worker's copy of the source up to date. Call it before asking anything about a state. */
 export function sourceSync(client: TypeClient) {
   let sent: Text | undefined;
-  return (state: EditorState) => {
+  const sync = (state: EditorState) => {
     if (state.doc === sent) return;
     sent = state.doc;
     client.update(state.doc.toString());
   };
+  /** Sends the source next time even if unchanged: another editor may have had the client meanwhile. */
+  sync.forget = () => {
+    sent = undefined;
+  };
+  return sync;
 }
 
 type Sync = ReturnType<typeof sourceSync>;
@@ -61,15 +66,26 @@ type Sync = ReturnType<typeof sourceSync>;
 // The editor each client serves. A worker holds one source, so a second editor on the same client would be answered
 // about the first one's text.
 const served = new WeakMap<TypeClient, object>();
+// Editors that were turned away stay so, even once the client is free, until they claim it themselves: they have
+// not been sending their text.
+const refused = new WeakMap<TypeClient, WeakSet<object>>();
 
 const serves = (client: TypeClient, view: object | undefined) => {
+  if (view === undefined) return true;
   const owner = served.get(client);
-  return owner === undefined || view === undefined || owner === view;
+  return !refused.get(client)?.has(view) && (owner === undefined || owner === view);
 };
 
 /** Gives the client to one editor. Returns how to give it back, or undefined if another editor has it. */
 export function claim(client: TypeClient, view: object) {
-  if (!serves(client, view)) return undefined;
+  const turnedAway = refused.get(client) ?? new WeakSet<object>();
+  refused.set(client, turnedAway);
+  const owner = served.get(client);
+  if (owner !== undefined && owner !== view) {
+    turnedAway.add(view);
+    return undefined;
+  }
+  turnedAway.delete(view);
   served.set(client, view);
   return () => {
     if (served.get(client) === view) served.delete(client);
@@ -142,8 +158,10 @@ export function hoverSource(client: TypeClient, sync: Sync) {
 const escapeStays = Prec.highest(
   EditorView.domEventHandlers({
     keydown(event, view) {
-      // Only an open list: while one is merely being fetched there is nothing to see, and the key is the page's.
-      if (event.key !== 'Escape' || completionStatus(view.state) !== 'active') return false;
+      // Only a list that shows, greyed while it is refetched included. While a first one is merely being fetched there
+      // is nothing to see, and the key is the page's.
+      const showing = completionStatus(view.state) === 'active' || view.dom.querySelector('.cm-tooltip-autocomplete');
+      if (event.key !== 'Escape' || !showing) return false;
       closeCompletion(view);
       event.preventDefault();
       event.stopPropagation();
@@ -168,8 +186,10 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);
-    if (release) sync(view.state);
-    else console.error('typescript(client): this client already serves another editor; connect one per editor');
+    if (release) {
+      sync.forget();
+      sync(view.state);
+    } else console.error('typescript(client): this client already serves another editor; connect one per editor');
     return {
       update(update: ViewUpdate) {
         if (release && update.docChanged) sync(update.state);

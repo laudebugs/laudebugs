@@ -30,13 +30,14 @@ A browser cannot read TypeScript's library files from `node_modules`, so write t
 
 ```js
 // build-libs.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { collectLibs } from '@laudebugs/codemirror-ts';
 
 const dir = dirname(createRequire(import.meta.url).resolve('typescript'));
 const libs = collectLibs(['es2022'], (name) => readFileSync(join(dir, name), 'utf8'));
+mkdirSync('public', { recursive: true });
 writeFileSync('public/libs.json', JSON.stringify(Object.fromEntries(libs)));
 ```
 

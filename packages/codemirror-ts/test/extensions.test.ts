@@ -131,6 +131,30 @@ it('serves one editor at a time: another sharing the client gets nothing and sen
   expect(claim(client, second)).toBeTypeOf('function');
 });
 
+it('keeps refusing an editor it refused, until that editor claims the client itself', async () => {
+  const { client } = fake();
+  const [first, second, third] = ['one', 'two', 'three'].map((doc) => ({ state: EditorState.create({ doc }) }));
+  const sync = sourceSync(client);
+  const release = claim(client, first as object);
+  claim(client, second as object);
+  claim(client, third as object);
+  release?.();
+  expect(await lintSource(client, sync)(second as { state: EditorState })).toEqual([]);
+  expect(await lintSource(client, sync)(third as { state: EditorState })).toEqual([]);
+  expect(claim(client, second as object)).toBeTypeOf('function');
+  expect(await lintSource(client, sync)(second as { state: EditorState })).toHaveLength(1);
+});
+
+it('sends its source again after the client has been given back and claimed anew', () => {
+  const { client, sent } = fake();
+  const sync = sourceSync(client);
+  const state = EditorState.create({ doc: 'mine' });
+  sync(state);
+  sync.forget();
+  sync(state);
+  expect(sent).toEqual(['mine', 'mine']);
+});
+
 it('sends the source only when it changes', () => {
   const { client, sent } = fake();
   const sync = sourceSync(client);
