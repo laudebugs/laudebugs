@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E9a` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D6 |
 | Depends on | E2b |
 | ADRs | None |
