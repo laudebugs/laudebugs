@@ -23,7 +23,6 @@ function fake(answers: Partial<TypeClient> = {}) {
       asked.push('hover');
       return { from: 0, to: 1, text: 'const a: 1', documentation: '' };
     },
-    open: () => fake().client,
     dispose() {},
     ...answers,
   };

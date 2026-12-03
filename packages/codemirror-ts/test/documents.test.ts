@@ -320,6 +320,20 @@ describe('clients on one worker', () => {
     expect(calls.filter((call) => call.endsWith('dispose')).sort()).toEqual(['0 dispose', '1 dispose']);
   });
 
+  it('opens nothing from a client that was disposed', async () => {
+    const { create, made } = recorded();
+    const one = connected(create);
+    const two = one.open();
+    await two.ready;
+    two.dispose();
+    const late = two.open();
+    await expect(late.ready).rejects.toThrow('disposed');
+    await expect(late.open().hover(0)).rejects.toThrow('disposed');
+    await settle();
+    expect(made()).toBe(2);
+    one.dispose();
+  });
+
   it('keeps the others when one cannot be made', async () => {
     const { create } = recorded();
     let count = 0;

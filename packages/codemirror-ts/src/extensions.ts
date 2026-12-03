@@ -69,7 +69,7 @@ export function sourceSync(client: TypeClient) {
 
 type Sync = ReturnType<typeof sourceSync>;
 
-// The editor each client serves. A worker holds one source, so a second editor on the same client would be answered
+// The editor each client serves. A client holds one source, so a second editor on the same client would be answered
 // about the first one's text.
 const served = new WeakMap<TypeClient, object>();
 // Editors that were turned away stay so, even once the client is free, until they claim it themselves: they have
@@ -196,6 +196,7 @@ const theme = EditorView.baseTheme({
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
   const { completions = true, errors = true, hover = true, errorDelayMs = 300 } = options;
+  if (!completions && !errors && !hover) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);

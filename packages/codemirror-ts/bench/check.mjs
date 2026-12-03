@@ -172,6 +172,24 @@ async function run(browser, url) {
   const sent = await evaluate('window.asked');
   check('features switched off ask the worker nothing', sent.length === 0, sent);
 
+  const QUESTIONS = { completions: 'completions', errors: 'diagnostics', hover: 'hover' };
+  for (const [feature, question] of Object.entries(QUESTIONS)) {
+    await loadDemo(browser, `${url}/?off=${feature}`);
+    await evaluate(
+      'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
+    );
+    await type('total.');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...over });
+    const others = Object.values(QUESTIONS).filter((other) => other !== question);
+    await until(async () => {
+      const asked = await evaluate('window.asked');
+      return others.every((other) => asked.includes(other));
+    }, 5000);
+    const asked = [...new Set(await evaluate('window.asked'))].sort();
+    check(`with ${feature} off, only the others ask`, asked.join() === others.sort().join(), asked);
+  }
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

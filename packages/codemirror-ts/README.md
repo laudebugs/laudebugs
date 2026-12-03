@@ -125,20 +125,20 @@ serve(self, async () => createTypeService({ ts, libs: await libs, registry }));
 
 Documents cannot import one another.
 
-**Start the worker early.** Readers wait mostly for TypeScript to download, so call `new Worker` before it is needed: when the page is idle, or when an editor comes near the screen.
+**Start the worker early.** Readers wait mostly for TypeScript to download, so call `new Worker` and `connect`, together, before an editor is needed: when the page is idle, or when an editor comes near the screen.
 
 ## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready`, `open` and `dispose`.
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
-- The service is warmed up before the client's `ready` resolves.
+- The first document's service is warmed up before the first client's `ready` resolves.
 - Completions and hovers are answered before a waiting error check, but at most four before the check gets its turn.
 - A completion or hover still waiting when the source changes comes back empty, since its position no longer means anything.
 - The page and the worker script must speak the same protocol, as the same version does; the client refuses another.
-- Only one error check waits at a time; further requests join it and get its answer, about the newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
-- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), every request rejects. Every request also rejects if the service fails to start or to take an update, or the worker raises an error before it is ready. Dispose of that client and connect to a new worker.
+- Only one error check per document waits at a time; further requests join it and get its answer, about that document's newest source. Compare your text with what it was when you asked, and drop an answer that is out of date.
+- If the worker does not report ready within `readyTimeoutMs` (two minutes unless set, downloads included), the first service fails to start, or the worker raises an error before it is ready, every request rejects: dispose of the client and connect to a new worker. A later document that fails to start, or whose service fails to take an update, rejects only its own requests: dispose of that client and `open()` another. If the first document's service fails to take an update, replace the worker.
 
 ## Licence
 

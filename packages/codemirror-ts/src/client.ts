@@ -27,15 +27,19 @@ export interface TypeClient {
   completions(position: number): Promise<Completions>;
   hover(position: number): Promise<Hover | null>;
   /**
-   * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
-   * the client cannot be had, as after dispose, its `ready` and every request reject.
-   */
-  open(): TypeClient;
-  /**
    * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
    * services and ends every client opened from it. Ending the worker is the caller's.
    */
   dispose(): void;
+}
+
+/** A client that can open others on its worker: what `connect` returns. */
+export interface WorkerClient extends TypeClient {
+  /**
+   * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
+   * the document cannot be had, as after dispose, the new client's `ready` and every request reject.
+   */
+  open(): WorkerClient;
 }
 
 interface Pending {
@@ -67,7 +71,7 @@ const nothing = ({ question, position }: Request) => {
 // The document the worker holds from the start.
 const FIRST = 0;
 
-export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
+export function connect(port: Port, options: ConnectOptions = {}): WorkerClient {
   const { readyTimeoutMs = 120_000 } = options;
   const pending = new Map<number, Request>();
   const documents = new Map<number, Document>();
@@ -78,6 +82,23 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
   let isReady = false;
 
   const post = (message: ToWorker) => port.postMessage(message);
+
+  /** A client for a document that cannot be had; nothing is kept for it. */
+  const refusedClient = (reason: string): WorkerClient => {
+    const error = new Error(reason);
+    const refuse = () => Promise.reject(error);
+    const ready = refuse();
+    ready.catch(() => {});
+    return {
+      ready,
+      update() {},
+      diagnostics: refuse,
+      completions: refuse,
+      hover: refuse,
+      open: () => refusedClient(reason),
+      dispose() {},
+    };
+  };
 
   const makeDocument = (id: number): Document => {
     let settle!: Pending;
@@ -177,16 +198,14 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     }
   };
 
-  const open = (): TypeClient => {
+  const open = (from: Document): WorkerClient => {
+    if (from.disposed || first.disposed) return refusedClient('the TypeScript client was disposed');
+    if (broken !== undefined) return refusedClient(broken);
     const document = makeDocument(++nextDoc);
-    if (first.disposed) document.fail('the TypeScript client was disposed');
-    else if (broken !== undefined) document.fail(broken);
-    else {
-      try {
-        post({ type: 'open', doc: document.id });
-      } catch (error) {
-        document.fail(describeError(error));
-      }
+    try {
+      post({ type: 'open', doc: document.id });
+    } catch (error) {
+      document.fail(describeError(error));
     }
     return clientFor(document);
   };
@@ -207,7 +226,7 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     port.onmessage = null;
   };
 
-  const clientFor = (document: Document): TypeClient => ({
+  const clientFor = (document: Document): WorkerClient => ({
     ready: document.ready,
     update(source) {
       if (!document.failure) post({ type: 'update', doc: document.id, source });
@@ -215,7 +234,7 @@ export function connect(port: Port, options: ConnectOptions = {}): TypeClient {
     diagnostics: () => ask(document, 'diagnostics'),
     completions: (position) => ask(document, 'completions', position),
     hover: (position) => ask(document, 'hover', position),
-    open,
+    open: () => open(document),
     dispose: () => dispose(document),
   });
 

@@ -101,4 +101,6 @@ None.
 | 4 on 1 | 301 ms | 421 ms | 13.0 MB | 12 ms, 4 ms, 12 ms |
 | 4 on 4, before (E1) | 498 ms | 635 ms | 47.7 MB | 22 ms, 4 ms, 12 ms |
 
-The four editors hold the same short source. Completion times meet D4. Worker readiness, between 275 and 333 ms across runs, is at or just over its 300 ms target.
+The four editors hold the same short source. Completion times meet D4. Worker readiness ranged from 275 to 333 ms across runs, around its 300 ms target.
+
+`open` is on a new `WorkerClient`, which `connect` returns, rather than on `TypeClient` as the table above says, so that code implementing `TypeClient` keeps working (D2). Review also found that a disposed opened client could still open documents; it now cannot. Each switch is checked in the browser on its own. `bench/browser.mjs` needed no change: since the demo shares a worker, its four-editor run measures that.
