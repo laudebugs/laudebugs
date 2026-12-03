@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collectLibs, connect, createTypeService, type Port, serve, type TypeService } from '../src/index.js';
-import type { FromWorker, ToWorker } from '../src/protocol.js';
+import { type FromWorker, PROTOCOL, type ToWorker } from '../src/protocol.js';
 
 const libDir = dirname(createRequire(import.meta.url).resolve('typescript'));
 const read = (name: string) => (existsSync(join(libDir, name)) ? readFileSync(join(libDir, name), 'utf8') : undefined);
@@ -90,7 +90,7 @@ describe('several documents', () => {
     await vi.waitFor(() => expect(worker.heard).toHaveLength(2));
     expect(made()).toBe(2);
     expect(worker.heard).toEqual([
-      { type: 'ready', protocol: 2 },
+      { type: 'ready', protocol: PROTOCOL },
       { type: 'opened', doc: 1 },
     ]);
     expect(calls.filter((call) => call.startsWith('1 '))).toEqual(['1 update ']);
@@ -225,7 +225,7 @@ describe('the client', () => {
     return { sent, port, hear };
   };
 
-  it.each([[{ type: 'ready' }], [{ type: 'ready', protocol: 3 }]])(
+  it.each([[{ type: 'ready' }], [{ type: 'ready', protocol: PROTOCOL + 1 }]])(
     'refuses a worker of another protocol: %j',
     async (message) => {
       const { port, hear } = scripted();
@@ -238,7 +238,7 @@ describe('the client', () => {
   it('makes nothing of a superseded question', async () => {
     const { port, hear } = scripted();
     const client = connect(port);
-    hear({ type: 'ready', protocol: 2 });
+    hear({ type: 'ready', protocol: PROTOCOL });
     const completion = client.completions(5);
     const hover = client.hover(1);
     hear({ type: 'answer', id: 1, superseded: true });
@@ -251,7 +251,7 @@ describe('the client', () => {
   it("is not stopped by another document's failure", async () => {
     const { port, hear } = scripted();
     const client = connect(port);
-    hear({ type: 'ready', protocol: 2 });
+    hear({ type: 'ready', protocol: PROTOCOL });
     hear({ type: 'failed', doc: 7, error: 'elsewhere' });
     const hover = client.hover(0);
     hear({ type: 'answer', id: 1, result: null });
@@ -361,7 +361,7 @@ describe('clients on one worker', () => {
   it('give up on their own if never opened', async () => {
     const port: Port = { postMessage() {}, onmessage: null };
     const one = connect(port, { readyTimeoutMs: 30 });
-    port.onmessage?.({ data: { type: 'ready', protocol: 2 } });
+    port.onmessage?.({ data: { type: 'ready', protocol: PROTOCOL } });
     await expect(one.open().ready).rejects.toThrow('not ready within 30 ms');
     await expect(one.ready).resolves.toBeUndefined();
     one.dispose();

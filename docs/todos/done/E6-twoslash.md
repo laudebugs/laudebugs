@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E6` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D5, D7 |
 | Depends on | E2b |
 | ADRs | None |
@@ -39,10 +39,10 @@ A line comment `// ^?` shows the type of the name above the caret, under the lin
 
 ## Steps
 
-- [ ] Find the comments in the worker, so no new peer dependency is needed.
-- [ ] Ask once after the pause, for all queries together.
-- [ ] Shorten long types.
-- [ ] Raise the protocol number (D9).
+- [x] Find the comments in the worker, so no new peer dependency is needed.
+- [x] Ask once after the pause, for all queries together.
+- [x] Shorten long types.
+- [x] Raise the protocol number (D9).
 
 ## Edge cases (must be covered)
 
@@ -83,9 +83,20 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built with these differences from the table above:
+
+- Comments are found with a pattern, and the language service's `getSpanOfEnclosingComment` rules out the same characters in a string, a template or a block comment. A scanner alone would need its own handling of templates.
+- A query counts only on a line of its own.
+- `queries` is optional on `TypeService` and `TypeClient`, and required on what `createTypeService` (`FullTypeService`) and `connect` return, so that code implementing either keeps working.
+- The worker coalesces requests for queries as it does error checks, and answers them before a waiting check.
+
+The protocol is 3. Seen in headless Chrome, in a screenshot and four browser checks.

@@ -7,7 +7,9 @@ export {
   type Completions,
   createTypeService,
   type Diagnostic,
+  type FullTypeService,
   type Hover,
+  type Query,
   type TypeService,
   type TypeServiceOptions,
 } from './service.js';

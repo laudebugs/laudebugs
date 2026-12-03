@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `53ea072`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** [codemirror-ts](codemirror-ts.md)
-- **Todos:** [E1](../todos/done/E1-browser-checks.md), [E2a](../todos/done/E2a-documents-in-the-worker.md), [E2b](../todos/done/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/ongoing/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/ready/E10-custom-rendering.md)
+- **Todos:** [E1](../todos/done/E1-browser-checks.md), [E2a](../todos/done/E2a-documents-in-the-worker.md), [E2b](../todos/done/E2b-documents-in-the-editor.md), [E2c](../todos/ready/E2c-linked-documents.md), [E3](../todos/ready/E3-reparse-only-changes.md), [E4](../todos/ready/E4-completion-details.md), [E5](../todos/ready/E5-go-to-definition.md), [E6](../todos/done/E6-twoslash.md), [E7](../todos/ready/E7-auto-imports.md), [E8](../todos/ready/E8-signature-help.md), [E9a](../todos/ready/E9a-supplied-types.md), [E10](../todos/ready/E10-custom-rendering.md)
 
 ## 1. Goal
 

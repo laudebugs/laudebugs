@@ -68,6 +68,7 @@ worker.terminate(); // once no editor needs it
 - **One client per editor, one worker for the page.** A client speaks of one source, so a second editor on it gets no answers; `client.open()` makes another on the same worker.
 - Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
 - Switch features off with `typescript(client, { completions: false, errors: false, hover: false })`, any of the three.
+- `typescript(client, { twoslash: true })` shows, after each line comment of the form `//  ^?`, the type of the name above the caret. The comment needs a line of its own.
 - The language extension is yours: `typescript(client)` adds suggestions, errors and hover, not highlighting.
 - Its suggestions replace other completion sources.
 - A suggestion list is asked for once per word; further letters filter it.
@@ -95,6 +96,8 @@ service.update("const n: number = 'x';");
 service.diagnostics(); // [{ from: 6, to: 7, severity: 'error', code: 2322, message: "Type 'string' is not …" }]
 service.completions(22); // at the end: { from: 22, to: 22, items: [{ label, kind, sortText }, …] }; an item replaces from..to
 service.hover(6); // { from: 6, to: 7, text: 'const n: number', documentation: '' }
+service.update('const n = 1;\n//    ^?');
+service.queries(); // [{ at: 21, text: 'const n: 1' }]; at is where the comment's line ends
 ```
 
 For a `.tsx` source, set a `.tsx` file name and `compilerOptions.jsx`, and declare the elements in `globals`:
@@ -129,7 +132,7 @@ Documents cannot import one another.
 
 ## The worker and its client
 
-TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
+TypeScript is large and its first answers are slow, so run it off the main thread. `serve` and `connect` can be used without CodeMirror: the client has `update`, `diagnostics`, `completions`, `hover`, `queries`, `ready` and `dispose`; the one `connect` returns, and those opened from it, also have `open`.
 
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 

@@ -25,6 +25,8 @@ interface Document {
   questions: Ask[];
   /** Requests for an error check; they all receive the answer of one. */
   checks: number[];
+  /** Requests for the answers to the `// ^?` comments, likewise. */
+  queries: number[];
 }
 
 // A first completion and error check cost far more than later ones, so they are paid before anyone asks.
@@ -51,7 +53,9 @@ const warm = (service: TypeService) => {
 export function serve(port: Port, create: () => TypeService | Promise<TypeService>, options: ServeOptions = {}) {
   const defer = options.defer ?? ((run: () => void) => void timers.setTimeout(run, 0));
   const send = (message: FromWorker) => port.postMessage(message);
-  const blank = (id: number): Document => ({ id, source: '', questions: [], checks: [] });
+  const blank = (id: number): Document => ({ id, source: '', questions: [], checks: [], queries: [] });
+  /** Work about the whole source: it waits for the questions about a position. */
+  const background = (document: Document) => document.checks.length > 0 || document.queries.length > 0;
 
   // In the order they will next be served.
   const documents = new Map<number, Document>([[0, blank(0)]]);
@@ -65,17 +69,18 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
 
   const schedule = () => {
     if (scheduled || disposed || failure !== undefined) return;
-    if (!waiting().some((document) => document.questions.length > 0 || document.checks.length > 0)) return;
+    if (!waiting().some((document) => document.questions.length > 0 || background(document))) return;
     scheduled = true;
     defer(work);
   };
 
   const refuse = (document: Document, reason: string) => {
-    for (const id of [...document.questions.map((question) => question.id), ...document.checks]) {
+    for (const id of [...document.questions.map((question) => question.id), ...document.checks, ...document.queries]) {
       send({ type: 'error', id, error: reason });
     }
     document.questions = [];
     document.checks = [];
+    document.queries = [];
   };
 
   const breakDown = (document: Document, reason: string) => {
@@ -98,7 +103,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     if (disposed) return;
     const ready = waiting();
     const asking = ready.find((document) => document.questions.length > 0);
-    const checking = ready.find((document) => document.checks.length > 0);
+    const checking = ready.find(background);
     let served: Document | undefined;
     if (asking && (!checking || questionsInARow < QUESTIONS_BEFORE_A_CHECK)) {
       served = asking;
@@ -109,9 +114,19 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
     } else if (checking) {
       served = checking;
       questionsInARow = 0;
-      const ids = checking.checks;
-      checking.checks = [];
-      answer(ids, () => (checking.service as TypeService).diagnostics());
+      const service = checking.service as TypeService;
+      if (checking.queries.length > 0) {
+        const ids = checking.queries;
+        checking.queries = [];
+        answer(ids, () => {
+          if (!service.queries) throw new Error('this service does not answer queries');
+          return service.queries();
+        });
+      } else {
+        const ids = checking.checks;
+        checking.checks = [];
+        answer(ids, () => service.diagnostics());
+      }
     }
     // To the back of the line.
     if (served && documents.delete(served.id)) documents.set(served.id, served);
@@ -179,6 +194,7 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
       (document ? document.failure : `no document ${data.doc} is open`);
     if (reason !== undefined || !document) return send({ type: 'error', id: data.id, error: reason as string });
     if (data.question === 'diagnostics') document.checks.push(data.id);
+    else if (data.question === 'queries') document.queries.push(data.id);
     else if (data.question === 'completions' || data.question === 'hover') document.questions.push(data);
     else return send({ type: 'error', id: data.id, error: `the worker does not know the question "${data.question}"` });
     schedule();

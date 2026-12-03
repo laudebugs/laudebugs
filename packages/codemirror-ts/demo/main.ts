@@ -8,12 +8,17 @@ const doc = `// Type "total." to see suggestions; hover a name to see its type.
 const total: number = 1;
 const label: string = total;
 `;
+// Added with ?on=twoslash.
+const query = `const pair = [total, label] as const;
+//    ^?
+`;
 
 // ?editors=4 shows four, to see what several on a page cost.
 const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('editors') ?? 1) || 1, 1), 16);
-// ?off=completions,errors,hover switches features off.
-const off = new URLSearchParams(location.search).get('off')?.split(',') ?? [];
-const features = Object.fromEntries(off.map((name) => [name, false]));
+// ?off=completions,errors,hover switches features off; ?on=twoslash switches on those that start off.
+const switches = (parameter: string, value: boolean) =>
+  (new URLSearchParams(location.search).get(parameter)?.split(',') ?? []).map((name) => [name, value]);
+const features = Object.fromEntries([...switches('off', false), ...switches('on', true)]);
 const parent = document.querySelector('#editor') as HTMLElement;
 
 const started = performance.now();
@@ -22,7 +27,7 @@ const first = connect(new Worker('worker.js', { type: 'module' }));
 const editors = Array.from({ length: count }, (_, i) => {
   const client = i === 0 ? first : first.open();
   const view = new EditorView({
-    doc,
+    doc: features.twoslash ? doc + query : doc,
     parent,
     extensions: [
       lineNumbers(),

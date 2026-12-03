@@ -192,6 +192,40 @@ async function run(browser, url) {
     check(`with ${feature} off, only the others ask`, asked.join() === others.sort().join(), asked);
   }
 
+  await loadDemo(browser, `${url}/?on=twoslash`);
+  const answers = "[...document.querySelectorAll('.cm-ts-query')].map((node) => node.textContent)";
+  const shown = await until(async () =>
+    /const pair: readonly \[number, string\]/.test(String(await evaluate(answers))),
+  );
+  check('a // ^? comment shows the type above its caret', !!shown, await evaluate(answers));
+
+  await evaluate(`(() => {
+    window.asked.length = 0;
+    const at = view.state.doc.toString().indexOf('[total, label]');
+    view.dispatch({ changes: { from: at, to: at + '[total, label]'.length, insert: '[total, total]' } });
+  })()`);
+  const updated = await until(async () => /readonly \[number, number\]/.test(String(await evaluate(answers))));
+  check('the answer follows an edit', !!updated, await evaluate(answers));
+
+  await evaluate(`(() => {
+    window.asked.length = 0;
+    const many = Array.from({ length: 50 }, (_, i) => 'const n' + i + ' = ' + i + ';\\n//    ^?\\n').join('');
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: many } });
+  })()`);
+  const first = await until(async () => /const n0: 0/.test(String(await evaluate(answers))));
+  await sleep(1000);
+  const queried = await evaluate("window.asked.filter((q) => q === 'queries').length");
+  check('fifty queries are asked about at once', !!first && queried === 1, { queried });
+
+  await loadDemo(browser, url);
+  await evaluate(`(() => {
+    window.asked.length = 0;
+    view.dispatch({ changes: { from: view.state.doc.length, insert: 'const x = 1;\\n//    ^?\\n' } });
+  })()`);
+  await sleep(1000);
+  const unasked = await evaluate(`[window.asked.includes('queries'), ${answers}.length]`);
+  check('queries are off unless switched on', unasked[0] === false && unasked[1] === 0, unasked);
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 
