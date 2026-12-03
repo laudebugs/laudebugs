@@ -1,6 +1,6 @@
 # codemirror-ts: one worker for many editors, the missing features, and speed
 
-- **Status:** In progress
+- **Status:** Done
 - **Date:** 2026-12-02
 - **Baseline:** `main` at `53ea072`, inspected 2026-12-02
 - **Asked for by:** the owner
@@ -116,3 +116,20 @@ The order of the table is the order of work (opinion: twoslash is the most usefu
 ## 7. Approval
 
 2026-12-02. The owner's words: "We can drop e9b. The rest of the plan is approved."
+
+## 8. Outcome
+
+2026-12-03. Every todo is merged. E1, E2a, E2b, E2c, E4, E5, E6, E7, E8, E9a and E10 shipped; E3 was built, measured and not kept, since it helped some sources and slowed others. The last release, 0.11.0, has all of it. The worker protocol went from 1 to 9.
+
+The targets of D4, measured at `f44cd99` on the same Apple M1 Pro, and the size CI asserts:
+
+| Target | Limit | Measured |
+|---|---|---|
+| Ready, served locally, one editor and four | 300 ms | 274 ms, 260 ms |
+| A later completion, 300 lines | 20 ms | 3 ms |
+| A completion asked during an error check, 300 lines | 60 ms | 8-9 ms |
+| Each further document, 20 lines | 20 ms, 1.5 MB | 4 ms, 0.9 MB |
+| Each further document, 300 lines | 60 ms, 6 MB | 13 ms, 3.0 MB |
+| The demo's worker, gzipped | 1,100,000 bytes | 1,031,095 bytes |
+
+Browser checks pass in headless Chrome, locally on macOS and in CI on Windows. Phones, Safari and Firefox remain unchecked (section 6).
