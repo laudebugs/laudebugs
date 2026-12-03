@@ -10,7 +10,7 @@
 | Branch | `feat/e3-reparse-only-changes` |
 | PR title | `feat(codemirror-ts): reparse only what changed` |
 | Size | S (under 200 changed lines) |
-| PR | — |
+| PR | #38 |
 
 ## Goal
 
