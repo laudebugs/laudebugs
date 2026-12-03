@@ -30,13 +30,18 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import type { TypeClient } from './client.js';
-import type { CompletionName, Definition, Details, SignatureHelp } from './service.js';
+import type { CompletionName, Definition, Details, Hover, SignatureHelp } from './service.js';
 
 export interface TypescriptOptions {
   /** Suggestions as you type. On unless `false`; off, the editor's other completion sources are left alone. */
   completions?: boolean;
   /** The signature and documentation of the selected suggestion, beside the list. On unless `false`. */
   details?: boolean;
+  /**
+   * Draws a suggestion's details in place of the default. Text from a documentation comment is the author's: insert it
+   * as text, not as HTML. The default is drawn if this throws.
+   */
+  renderDetails?: (details: Details) => HTMLElement;
   /**
    * The signature of the call being typed, opened by `(` and `,` or by Mod-Shift-Space, and closed by Escape, by
    * leaving the call or when the editor loses focus. On unless `false`.
@@ -53,6 +58,8 @@ export interface TypescriptOptions {
   errors?: boolean;
   /** Types on hover. On unless `false`. */
   hover?: boolean;
+  /** Draws the hover in place of the default, under the same terms as `renderDetails`. */
+  renderHover?: (hover: Hover) => HTMLElement;
   /** Shows, after each `// ^?` comment, the type of the name above the caret. Off unless `true`. */
   twoslash?: boolean;
   /** How long typing must pause before errors are checked and queries answered, in milliseconds. 300 unless set. */
@@ -157,6 +164,18 @@ export function claim(client: TypeClient, view: object) {
   };
 }
 
+/** The application's drawing of a value, or ours where it has none or its own fails. */
+function drawn<Value>(value: Value, ours: (value: Value) => HTMLElement, theirs?: (value: Value) => HTMLElement) {
+  if (theirs) {
+    try {
+      return theirs(value);
+    } catch (error) {
+      console.error('codemirror-ts: a custom renderer threw', error);
+    }
+  }
+  return ours(value);
+}
+
 /** Draws details as text; a documentation comment is the author's, and is never read as HTML. */
 function draw({ signature, documentation, tags }: Details) {
   const dom = document.createElement('div');
@@ -183,7 +202,11 @@ export async function detailsOf(
   return found && view.state.doc === doc ? found : null;
 }
 
-export function completionSource(client: TypeClient, sync: Sync, { details = true } = {}): CompletionSource {
+export function completionSource(
+  client: TypeClient,
+  sync: Sync,
+  { details = true, renderDetails }: Pick<TypescriptOptions, 'details' | 'renderDetails'> = {},
+): CompletionSource {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
     const line = context.state.doc.lineAt(context.pos);
     if (!serves(client, context.view)) return null;
@@ -209,7 +232,7 @@ export function completionSource(client: TypeClient, sync: Sync, { details = tru
         if (details && client.details && view) {
           option.info = async () => {
             const about = await detailsOf(client, sync, view, { label, source, data });
-            return about && draw(about);
+            return about && drawn(about, draw, renderDetails);
           };
         }
         return option;
@@ -236,7 +259,15 @@ export function lintSource(client: TypeClient, sync: Sync) {
   };
 }
 
-export function hoverSource(client: TypeClient, sync: Sync) {
+function drawHover({ text, documentation }: Hover) {
+  const dom = document.createElement('div');
+  dom.className = 'cm-ts-hover';
+  dom.appendChild(document.createElement('code')).textContent = text;
+  if (documentation) dom.appendChild(document.createElement('p')).textContent = documentation;
+  return dom;
+}
+
+export function hoverSource(client: TypeClient, sync: Sync, render?: TypescriptOptions['renderHover']) {
   return async (view: { readonly state: EditorState }, position: number): Promise<Tooltip | null> => {
     if (!serves(client, view)) return null;
     sync(view.state);
@@ -247,16 +278,7 @@ export function hoverSource(client: TypeClient, sync: Sync) {
       pos: found.from,
       end: found.to,
       above: true,
-      create() {
-        const dom = document.createElement('div');
-        dom.className = 'cm-ts-hover';
-        const signature = dom.appendChild(document.createElement('code'));
-        signature.textContent = found.text;
-        if (found.documentation) {
-          dom.appendChild(document.createElement('p')).textContent = found.documentation;
-        }
-        return { dom };
-      },
+      create: () => ({ dom: drawn(found, drawHover, render) }),
     };
   };
 }
@@ -582,11 +604,18 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
   });
   return [
     follow,
-    completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync, { details })] })] : [],
+    completions
+      ? [
+          escapeStays,
+          autocompletion({
+            override: [completionSource(client, sync, { details, renderDetails: options.renderDetails })],
+          }),
+        ]
+      : [],
     signatureHelp ? signatureHints(client, sync) : [],
     definition ? definitions(client, sync, options.onDefinition) : [],
     errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
-    hover ? hoverTooltip(hoverSource(client, sync)) : [],
+    hover ? hoverTooltip(hoverSource(client, sync, options.renderHover)) : [],
     twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],
     theme,
   ];

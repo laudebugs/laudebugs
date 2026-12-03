@@ -27,6 +27,16 @@ const own = new URLSearchParams(location.search).has('own')
       override: [(context: CompletionContext) => ({ from: context.pos - 2, options: [{ label: 'ownSuggestion' }] })],
     })
   : [];
+// ?render=custom draws the hover and the details the demo's own way.
+const boxed = (className: string, text: string) =>
+  Object.assign(document.createElement('div'), { className, textContent: text });
+const drawing =
+  new URLSearchParams(location.search).get('render') === 'custom'
+    ? {
+        renderHover: ({ text }: { text: string }) => boxed('demo-hover', `Type: ${text}`),
+        renderDetails: ({ signature }: { signature: string }) => boxed('demo-details', `Signature: ${signature}`),
+      }
+    : {};
 const parent = document.querySelector('#editor') as HTMLElement;
 
 const started = performance.now();
@@ -41,7 +51,11 @@ const editors = Array.from({ length: count }, (_, i) => {
       lineNumbers(),
       javascript({ typescript: true }),
       keymap.of(defaultKeymap),
-      typescript(client, { ...features, onDefinition: (found) => Object.assign(globalThis, { elsewhere: found }) }),
+      typescript(client, {
+        ...features,
+        ...drawing,
+        onDefinition: (found) => Object.assign(globalThis, { elsewhere: found }),
+      }),
       own,
       // ?multi lets the editor hold several selections, as basicSetup does.
       EditorState.allowMultipleSelections.of(new URLSearchParams(location.search).has('multi')),

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `E10` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/codemirror-ts-features.md), D5 |
 | Depends on | E4 |
 | ADRs | None |
@@ -37,7 +37,7 @@ An application can draw the hover and a suggestion's details its own way.
 
 ## Steps
 
-- [ ] Add both options, defaulting to today's output.
+- [x] Add both options, defaulting to today's output.
 
 ## Edge cases (must be covered)
 
@@ -75,9 +75,13 @@ None.
 
 ## Definition of done
 
-- [ ] Claimed: first commit moved this file `ready/` -> `ongoing/`
-- [ ] Follows the applicable guidelines
+- [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
+- [x] Follows the applicable guidelines
 - [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
 - [ ] `/writing-review` run on any prose
-- [ ] `make check` and `make test` green
-- [ ] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+- [x] `make check` and `make test` green
+- [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
+
+## Implementation Record
+
+2026-12-03. Built as described. A renderer is given only the answer, not the editor. Verified by Vitest, including a renderer that throws, and in headless Chrome with `?render=custom`.
