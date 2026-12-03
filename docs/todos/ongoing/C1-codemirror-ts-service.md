@@ -31,7 +31,7 @@ Given TypeScript, the library files and a source string, return diagnostics, com
 | File | Change |
 |---|---|
 | `packages/codemirror-ts/package.json`, `tsconfig*.json`, `README.md`, `LICENSE` | (new) public ESM package at `0.1.0-alpha.0`; `typescript` as a peer dependency |
-| `packages/codemirror-ts/src/service.ts` | (new) `createTypeService({ ts, libs, compilerOptions, fileName })` with `update`, `diagnostics`, `completions`, `hover` |
+| `packages/codemirror-ts/src/service.ts` | (new) `createTypeService({ ts, libs, globals, compilerOptions, fileName })` with `update`, `diagnostics`, `completions`, `hover` |
 | `packages/codemirror-ts/src/libs.ts` | (new) `collectLibs(names, read)` |
 | `packages/codemirror-ts/src/index.ts`, `exports` in `package.json` | (new) the public exports; C2 and C3 extend them |
 

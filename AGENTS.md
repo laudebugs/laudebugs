@@ -6,7 +6,7 @@ This file holds what every session needs. Detail lives in `docs/agents/`, one fi
 
 ## What this project is
 
-Laurence Ininda's profile repository: `README.md` is what GitHub shows on the profile, so keep repository notes out of it. It is also a pnpm workspace of small public TypeScript packages, today `@laudebugs/types`. Its shape comes from `laudebugs/scaffold`.
+Laurence Ininda's profile repository: `README.md` is what GitHub shows on the profile, so keep repository notes out of it. It is also a pnpm workspace of small public TypeScript packages, today `@laudebugs/types` and `@laudebugs/codemirror-ts`. Its shape comes from `laudebugs/scaffold`.
 
 Decisions are recorded as ADRs (architecture decision records) in `docs/decisions/`. Do not assume a decision that is not written there.
 

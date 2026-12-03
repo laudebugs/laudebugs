@@ -19,8 +19,10 @@ export interface Completion {
 }
 
 export interface Completions {
-  /** Where the text a chosen entry replaces begins; it ends at the position asked about. */
+  /** The text a chosen entry replaces: from inclusive, to exclusive. */
   from: number;
+  /** The position asked about, or the end of the string literal when the position is inside one. */
+  to: number;
   items: Completion[];
 }
 
@@ -39,7 +41,10 @@ export interface TypeServiceOptions {
   libs: ReadonlyMap<string, string>;
   /** Extra declarations the code may rely on, such as a `console` when no DOM library is loaded. */
   globals?: string;
-  /** Added to the defaults: strict, ES2022 and ES modules. */
+  /**
+   * Added to the defaults of strict, ES2022 and ES modules. `lib`, `noLib`, `types`, `noEmit` and
+   * `moduleDetection` are set by the service and cannot be changed.
+   */
   compilerOptions?: ts.CompilerOptions;
   /** Ends in `.ts` or `.tsx`. */
   fileName?: string;
@@ -57,14 +62,20 @@ export interface TypeService {
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
 const WORD_BEFORE = /#?[\p{ID_Continue}$\u200c\u200d]*$/u;
 const FILE_NAME = /^[^/\\]+\.tsx?$/;
+const DECLARATION_FILE = /\.d\.tsx?$/i;
 const GLOBALS = '/globals.d.ts';
+// Far longer than any name; searching the whole text before the position grows quadratically on long runs.
+const LONGEST_WORD = 512;
 
 export function createTypeService(options: TypeServiceOptions): TypeService {
   const { ts: compiler, libs, globals, fileName = 'main.ts' } = options;
   if (libs.size === 0) throw new Error('createTypeService: no library files; pass the result of collectLibs');
 
   const main = `/${fileName}`;
-  if (!FILE_NAME.test(fileName) || main === GLOBALS || libs.has(fileName)) {
+  // TypeScript treats names that differ only in case as one file on some systems.
+  const taken = [GLOBALS.slice(1), ...libs.keys()].map((name) => name.toLowerCase());
+  const stem = fileName.toLowerCase();
+  if (!FILE_NAME.test(fileName) || DECLARATION_FILE.test(fileName) || taken.includes(stem) || stem === 'globals.ts') {
     throw new Error(`createTypeService: fileName "${fileName}" must be a bare .ts or .tsx name of its own`);
   }
   const files = new Map<string, string>([...libs].map(([name, text]) => [`/${name}`, text]));
@@ -95,6 +106,7 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
       return text === undefined ? undefined : compiler.ScriptSnapshot.fromString(text);
     },
     getCurrentDirectory: () => '/',
+    useCaseSensitiveFileNames: () => true,
     getDefaultLibFileName: () => '/lib.d.ts',
     fileExists: (name) => files.has(name),
     readFile: (name) => files.get(name),
@@ -139,14 +151,26 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
     },
 
     completions(position) {
-      if (!inside(position)) return { from: 0, items: [] };
+      if (!inside(position)) return { from: 0, to: 0, items: [] };
       const found = service.getCompletionsAtPosition(main, position, {});
-      // Inside a string TypeScript says what to replace; elsewhere it is the word before the position.
-      const span = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
-      const word = WORD_BEFORE.exec(source().slice(0, position))?.[0].length ?? 0;
-      const from = span && span.start <= position ? span.start : position - word;
+      // Inside a string TypeScript gives the span to replace. For a name it says where it starts, which covers
+      // escapes; the text after the position is kept. Otherwise the word before the position is replaced.
+      const string = found?.entries.find((entry) => entry.replacementSpan)?.replacementSpan;
+      const name = found?.optionalReplacementSpan;
+      let from: number;
+      let to = position;
+      if (string && string.start <= position) {
+        from = string.start;
+        to = string.start + string.length;
+      } else if (name && name.start <= position) {
+        from = name.start;
+      } else {
+        const before = source().slice(Math.max(0, position - LONGEST_WORD), position);
+        from = position - (WORD_BEFORE.exec(before)?.[0].length ?? 0);
+      }
       return {
         from,
+        to,
         items: (found?.entries ?? []).map(({ name, kind, sortText }) => ({ label: name, kind, sortText })),
       };
     },

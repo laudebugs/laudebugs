@@ -107,7 +107,7 @@ describe('completions', () => {
     const { position, source } = at(marked);
     const found = open(source).completions(position);
     expect(labels(found)).toContain(label);
-    return source.slice(0, found.from) + label + source.slice(position);
+    return source.slice(0, found.from) + label + source.slice(found.to);
   };
 
   it.each([
@@ -116,8 +116,19 @@ describe('completions', () => {
     ["const a: 'x y' = 'x |';", 'x y', "const a: 'x y' = 'x y';"],
     ['class A { #foo = 1; m() { this.#f| } }', '#foo', 'class A { #foo = 1; m() { this.#foo } }'],
     ['class A { #foo = 1; m() { this.#| } }', '#foo', 'class A { #foo = 1; m() { this.#foo } }'],
+    ["const a: 'abc' = 'a|bc';", 'abc', "const a: 'abc' = 'abc';"],
+    ["const a: 'abc' = `a|bc`;", 'abc', "const a: 'abc' = `abc`;"],
+    ['const abc = 1;\n\\u0061|', 'abc', 'const abc = 1;\nabc'],
   ])('accepting a suggestion in %j replaces what was typed', (marked, label, result) => {
     expect(accept(marked, label)).toBe(result);
+  });
+
+  // The cursor's word was once found with a pattern run over the whole text before it, which grew quadratically:
+  // this source took seconds per request, far past the test's time limit.
+  it('stays quick after a very long run of letters', { timeout: 4000 }, () => {
+    const source = `const data = '${'A'.repeat(200_000)}';\ncons`;
+    const current = open(source);
+    for (let i = 0; i < 3; i++) expect(current.completions(source.length).from).toBe(source.length - 4);
   });
 
   it('is empty for a position outside the text', () => {
@@ -151,12 +162,24 @@ it('returns only plain data', () => {
   }
 });
 
-it.each(['./a.ts', '/main.ts', 'main', 'main.js', 'a/b.ts', 'globals.d.ts', 'lib.es5.d.ts'])(
+it.each(['./a.ts', '/main.ts', 'main', 'main.js', 'a/b.ts', 'globals.d.ts', 'Globals.ts', 'Lib.es5.d.ts', 'main.d.ts'])(
   'refuses the file name %s at the start',
   (fileName) => {
     expect(() => createTypeService({ ts, libs, globals, fileName })).toThrow('fileName');
   },
 );
+
+it('type-checks .tsx once the globals declare the elements, as the readme says', () => {
+  service = createTypeService({
+    ts,
+    libs,
+    globals: 'declare namespace JSX { interface IntrinsicElements { [name: string]: unknown } }',
+    fileName: 'main.tsx',
+    compilerOptions: { jsx: ts.JsxEmit.Preserve },
+  });
+  service.update('export const view = <div />;');
+  expect(service.diagnostics()).toEqual([]);
+});
 
 it('refuses to start without libraries', () => {
   expect(() => createTypeService({ ts, libs: new Map() })).toThrow('collectLibs');

@@ -40,6 +40,8 @@ One function returns CodeMirror extensions for completions, error underlines and
 
 - [ ] Implement the completion source, linter and hover tooltip.
 - [ ] Drop replies that arrive for text that has since changed.
+- [ ] Ask once per word: give CodeMirror a `validFor` pattern, so further letters filter the list without a request.
+- [ ] Check for errors only after about 300 ms without typing.
 - [ ] Build the demo and check it in a real browser.
 
 ## Edge cases (must be covered)
@@ -47,6 +49,7 @@ One function returns CodeMirror extensions for completions, error underlines and
 | Input | Expected |
 |---|---|
 | Typing faster than the worker replies | No underline or suggestion from stale text |
+| Typing a whole word with suggestions open | One completion request |
 | The worker is not ready yet | Typing works; results appear when it is |
 | Escape with suggestions open | Closes them, and the key press does not reach the host page's handlers |
 
