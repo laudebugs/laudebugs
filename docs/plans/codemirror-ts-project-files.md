@@ -1,11 +1,11 @@
 # codemirror-ts: projects with folders and linked packages
 
-- **Status:** Draft
+- **Status:** In progress
 - **Date:** 2026-12-03
 - **Baseline:** `main` at `66b6f40` (`@laudebugs/codemirror-ts` 0.11.0), inspected 2026-12-03
 - **Asked for by:** the owner, in [issue #50](https://github.com/laudebugs/laudebugs/issues/50)
 - **Builds on:** [codemirror-ts-features](codemirror-ts-features.md), D6 and E9a
-- **Todos:** [F1](../todos/ready/F1-files-by-path.md), [F2](../todos/ready/F2-links.md), [F3](../todos/ready/F3-linked-project-check.md)
+- **Todos:** [F1](../todos/ongoing/F1-files-by-path.md), [F2](../todos/ready/F2-links.md), [F3](../todos/ready/F3-linked-project-check.md)
 
 ## 1. Goal
 
