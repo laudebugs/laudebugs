@@ -186,6 +186,8 @@ async function run(browser, url) {
       const asked = await evaluate('window.asked');
       return others.every((other) => asked.includes(other));
     }, 5000);
+    // Time for a switched-off feature to ask too, were the switch broken.
+    await sleep(1000);
     const asked = [...new Set(await evaluate('window.asked'))].sort();
     check(`with ${feature} off, only the others ask`, asked.join() === others.sort().join(), asked);
   }
