@@ -10,6 +10,10 @@
 - No retries in PR lanes: report flaky tests, do not hide them.
 - Hangs are caught by the test runner's timeout, not by wall-clock assertions.
 
+## Browser checks
+
+The `browser` job runs `check:browser` of `codemirror-ts` in the Windows runner's own Chrome, and `gate` needs it. A test in `make test` holds the demo's worker to 1.1 MB gzipped. Nothing asserts a time.
+
 ## Runners
 
 Every job runs on `windows-2025`, as the owner asked (2026-12-02). Steps use `bash`. Code that CI runs must work on Windows and on the Mac and Linux machines it is written on: join paths with `node:path`, and start `pnpm` through a shell.

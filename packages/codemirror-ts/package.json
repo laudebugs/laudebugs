@@ -50,7 +50,9 @@
     "test": "vitest run",
     "prepack": "pnpm run build",
     "bench": "pnpm run build && node bench/bench.mjs",
-    "demo": "pnpm run build && node demo/serve.mjs"
+    "demo": "pnpm run build && node demo/serve.mjs",
+    "check:browser": "pnpm run build && node bench/check.mjs",
+    "bench:browser": "pnpm run build && node bench/browser.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",

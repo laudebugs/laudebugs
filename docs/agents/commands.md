@@ -17,6 +17,8 @@
 
 The Node version is in `.nvmrc`, which CI reads, and the pnpm version in `packageManager` in `package.json`. `make doctor` does not check versions.
 
+`pnpm --filter @laudebugs/codemirror-ts check:browser` drives the demo in headless Chrome; CI runs it too. It looks for Chrome in the usual places, or at `CHROME_PATH`. `bench:browser` prints readiness, completion times and worker memory there; run it by hand to compare.
+
 `pnpm --filter @laudebugs/codemirror-ts bench` prints start and answer times, measured in Node over a `MessageChannel`; run it by hand before a release.
 
 Run `pnpm install` once in each new worktree. One package only: `pnpm --filter @laudebugs/types test`.
