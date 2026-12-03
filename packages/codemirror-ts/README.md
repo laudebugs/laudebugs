@@ -188,7 +188,7 @@ const used = await client.imports(); // every package the source imports, typed 
 for (const name of used) await client.addFile(`node_modules/${name}/index.d.ts`, await typesOf(name));
 ```
 
-Here `typesOf` is yours. Editors check again after `errorDelayMs` once a file is added; without CodeMirror, `client.onStale` says when. Imports resolve as a bundler resolves them, reading a package's `package.json` and falling back to `@types`. A file added to one document serves that document, or its whole group. Documents outside a group each keep, and parse, their own copy. `imports` gives the package of `shop/sub` as `shop`, and leaves out `node:` names, which no added file answers. If you set `compilerOptions.module` to something other than ES modules or `Preserve`, set `moduleResolution` to suit.
+Here `typesOf` is yours. Editors check again after `errorDelayMs` once a file is added; without CodeMirror, `client.onStale` says when. Imports resolve as a bundler resolves them, reading a package's `package.json` and falling back to `@types`. A file added to one document serves that document, or its whole group. Documents outside a group each keep, and parse, their own copy. `imports` gives the package of `shop/sub` as `shop`, and leaves out `node:` names, which adding a package for the name does not answer; declare those through `globals`. If you set `compilerOptions.module` to something other than ES modules or `Preserve`, set `moduleResolution` to suit.
 
 ## The worker and its client
 

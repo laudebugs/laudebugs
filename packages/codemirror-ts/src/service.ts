@@ -146,7 +146,7 @@ export interface TypeService {
   addFile?(path: string, text: string): boolean | undefined;
   /**
    * The packages the source imports, such as `lodash` or `@scope/name`, whether or not their types are known. Not
-   * `node:` names, which no supplied file could answer; give such types through `globals`.
+   * `node:` names, which adding a package for the name does not answer; declare those through `globals`.
    */
   imports?(): string[];
   dispose(): void;
