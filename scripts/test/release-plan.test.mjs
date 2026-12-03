@@ -1,44 +1,48 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { releasePlan } from '../release-plan.mjs';
+import { distTag, pendingChangesets, releasePlan } from '../release-plan.mjs';
 
-const packages = {
-  types: { name: '@x/types', version: '0.3.0' },
-  'codemirror-ts': { name: '@x/codemirror-ts', version: '0.1.0-alpha.0' },
-  secret: { name: '@x/secret', version: '1.0.0', private: true },
-};
-const read = (dir) => packages[dir];
+const pkg = (version, extra = {}) => ({ dir: 'types', pkg: { name: '@x/types', version, ...extra } });
+const npm = (versions, latest) => async () => ({ versions, latest });
 
-test('a release goes to latest', () => {
-  assert.deepEqual(releasePlan('types-v0.3.0', read), { name: '@x/types', version: '0.3.0', dist_tag: 'latest' });
+test('a version npm lacks is due', async () => {
+  const plan = await releasePlan({ changesets: [], packages: [pkg('0.3.0')], registry: npm(['0.1.0'], '0.1.0') });
+  assert.deepEqual(plan.packages, [{ dir: 'types', name: '@x/types', version: '0.3.0', distTag: 'latest' }]);
 });
 
-test('a prerelease goes to its own dist-tag, never latest', () => {
-  assert.equal(releasePlan('codemirror-ts-v0.1.0-alpha.0', read).dist_tag, 'alpha');
+test('a published version and a private package are not due', async () => {
+  const packages = [pkg('0.1.0'), pkg('9.0.0', { private: true })];
+  const plan = await releasePlan({ changesets: [], packages, registry: npm(['0.1.0'], '0.1.0') });
+  assert.deepEqual(plan.packages, []);
 });
 
-test('a prerelease cannot call itself latest', () => {
-  const sneaky = () => ({ name: '@x/types', version: '1.0.0-latest.0' });
-  assert.throws(() => releasePlan('types-v1.0.0-latest.0', sneaky), /cannot be a prerelease name/);
+test('pending changesets are versioned before anything publishes', async () => {
+  const plan = await releasePlan({ changesets: ['a.md'], packages: [pkg('0.3.0')], registry: npm([], undefined) });
+  assert.deepEqual(plan, { needsVersion: true, packages: [] });
 });
 
-test('a release lower than latest is refused; a higher one, or one over a placeholder, is not', () => {
-  assert.throws(() => releasePlan('types-v0.3.0', read, '0.10.0'), /would move latest back/);
-  assert.equal(releasePlan('types-v0.3.0', read, '0.1.0').dist_tag, 'latest');
-  assert.equal(releasePlan('types-v0.3.0', read, '0.0.0-bootstrap.0').dist_tag, 'latest');
+test('a prerelease goes to its own dist-tag and cannot call itself latest', () => {
+  assert.equal(distTag('p', '0.1.0-alpha.0', '0.0.0-bootstrap.0'), 'alpha');
+  assert.throws(() => distTag('p', '1.0.0-latest.0'), /cannot be a prerelease name/);
 });
 
-test('a tag that disagrees with package.json is refused', () => {
-  assert.throws(() => releasePlan('types-v0.4.0', read), /is at 0\.3\.0/);
+test('a release lower than latest is refused; one over a placeholder is not', () => {
+  assert.throws(() => distTag('p', '0.3.0', '0.10.0'), /would move latest back/);
+  assert.equal(distTag('p', '0.1.0', '0.0.0-bootstrap.0'), 'latest');
 });
 
-test('a private or unknown package is refused', () => {
-  assert.throws(() => releasePlan('secret-v1.0.0', read), /private/);
-  assert.throws(() => releasePlan('nothing-v1.0.0', read), /no packages\/nothing/);
+test('a malformed version is refused', () => {
+  assert.throws(() => distTag('p', '1.0'), /not a version/);
 });
 
-test('a malformed tag is refused', () => {
-  for (const tag of ['types-0.3.0', 'v0.3.0', 'types-v0.3', '../types-v0.3.0', 'types-v0.3.0-1', '']) {
-    assert.throws(() => releasePlan(tag, read), /is not <package folder>/, tag);
-  }
+test('leaving prerelease mode counts as something to version', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plan-'));
+  mkdirSync(join(root, '.changeset'));
+  writeFileSync(join(root, '.changeset', 'README.md'), '');
+  assert.deepEqual(pendingChangesets(root), []);
+  writeFileSync(join(root, '.changeset', 'pre.json'), JSON.stringify({ mode: 'exit' }));
+  assert.deepEqual(pendingChangesets(root), ['pre.json']);
 });

@@ -3,6 +3,7 @@
 | Path | What it holds |
 |---|---|
 | `README.md` | The GitHub profile page. `github_banner.gif` sits beside it |
+| `.changeset/` | Pending changesets and their config |
 | `packages/` | The pnpm workspace: one folder per package; `types/` is `@laudebugs/types` |
 | `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `biome.json`, `.nvmrc` | Workspace config: scripts, release-age rule, compiler and lint settings, Node version |
 | `docs/` | Everything written down; see [docs/README.md](../README.md) |

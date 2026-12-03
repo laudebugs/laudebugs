@@ -1,6 +1,6 @@
 # 0003. Publish from tags with npm trusted publishing
 
-- **Status:** Accepted (owner, 2026-12-02)
+- **Status:** Superseded by [0004](0004-release-with-changesets-on-merge.md)
 - **Date:** 2026-12-02
 - **Plan:** [publishing.md](../plans/publishing.md)
 

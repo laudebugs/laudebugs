@@ -13,12 +13,14 @@ let installed: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'types-pack-'));
   rmSync(join(root, 'dist'), { recursive: true, force: true });
-  execFileSync('pnpm', ['pack', '--pack-destination', dir], { cwd: root, stdio: 'pipe' });
+  // Windows installs pnpm as a .cmd file, which only a shell can start.
+  execFileSync(`pnpm pack --pack-destination "${dir}"`, { cwd: root, stdio: 'pipe', shell: true });
   const tarball = readdirSync(dir).find((name) => name.endsWith('.tgz'));
   if (!tarball) throw new Error('pnpm pack wrote no tarball');
   installed = join(dir, 'node_modules', '@laudebugs', 'types');
   mkdirSync(installed, { recursive: true });
-  execFileSync('tar', ['-xzf', join(dir, tarball), '-C', installed, '--strip-components=1']);
+  // Relative paths: some tars read the colon in a Windows drive letter as a remote host.
+  execFileSync('tar', ['-xzf', tarball, '-C', 'node_modules/@laudebugs/types', '--strip-components=1'], { cwd: dir });
 }, 120_000);
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

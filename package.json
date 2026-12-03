@@ -16,10 +16,12 @@
     "typecheck": "pnpm -r run typecheck",
     "lint": "biome check .",
     "fmt": "biome check --write .",
-    "test": "pnpm -r run test"
+    "test": "pnpm -r run test",
+    "changeset": "changeset"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@changesets/cli": "3.0.3",
     "@types/node": "24.19.2",
     "typescript": "6.0.3",
     "vitest": "5.1.1"

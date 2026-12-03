@@ -1,29 +1,36 @@
 # Releasing a package
 
-For whoever publishes a package of this workspace to npm.
+For whoever maintains the packages of this workspace.
 
-## How publishing works
+## Day to day
 
-Pushing a tag named `<package folder>-v<version>` runs `.github/workflows/release.yml`. One job builds, tests and packs with no publish permission. A second job publishes that tarball with npm's trusted publishing, so no token is stored. A prerelease such as `0.1.0-alpha.0` goes to the `alpha` dist-tag; any other version goes to `latest`.
+1. With a change a user would notice, run `pnpm changeset`, pick the package and the bump, describe it, and commit the file.
+2. Merge your pull request.
+3. The release workflow opens or updates the "Version packages" pull request. It merges itself once `gate` passes.
+4. That merge publishes every new version to npm with trusted publishing, and tags it `<folder>-v<version>`. If another changeset reached `main` first, the merge publishes nothing and a new version pull request opens instead; requiring branches to be up to date avoids that.
 
-## Release
+A prerelease version such as `0.1.0-alpha.0` goes to the `alpha` dist-tag; other versions go to `latest`.
 
-1. In a pull request, set `version` in the package's `package.json` and add a changelog entry. Merge it.
-2. Rehearse: `gh workflow run release.yml -f tag=types-v0.3.0`. It publishes nothing.
-3. Tag the merged commit on `main` and push the tag:
+To rehearse the plan and the pack without publishing: `gh workflow run release.yml`.
 
-```sh
-git fetch origin main
-git tag types-v0.3.0 origin/main
-git push origin types-v0.3.0
-```
+## Repository settings it needs
 
-4. Check the result: `npm view @laudebugs/types dist-tags`.
+| Setting | Value |
+|---|---|
+| Actions secret `RELEASE_PR_TOKEN` | A fine-grained personal access token for this repository only, with **Contents** and **Pull requests** read and write |
+| Branch protection on `main` | Require a pull request with **0 approvals** (or the version pull request cannot merge itself), and require the `gate` status check |
+| General → Pull Requests | Allow auto-merge, allow squash merging |
+| Environment `release` → deployment branches | Selected: the **branch** `main` |
+| Environment `release` → required reviewers | None, so publishing does not wait |
+
+## Prereleases
+
+`pnpm changeset pre enter alpha`, committed in a pull request, makes following versions `x.y.z-alpha.n` on the `alpha` dist-tag; `pnpm changeset pre exit` ends it. The mode applies to the whole repository. A package added at a version such as `0.1.0-alpha.0` with no changeset is published exactly so.
 
 ## A new package
 
-Publish a placeholder from your own machine, then add a trusted publisher in the package's settings on npmjs.com: organization `laudebugs`, repository `laudebugs`, workflow `release.yml`, environment `release`, with `npm publish` allowed. npm requires the first publish through a new publisher within 2 days. Add the folder's tag pattern to `release.yml`.
+Publish a placeholder from your own machine, then add a trusted publisher in the package's settings on npmjs.com: organization `laudebugs`, repository `laudebugs`, workflow `release.yml`, environment `release`, with `npm publish` allowed. npm requires the first publish through a new publisher within 2 days.
 
-## Roll back
+## When a release fails
 
-npm does not let a version number be reused. Publish a fixed version, and mark the bad one with `npm deprecate <package>@<version> "<reason>"`. To move `latest` back, use `npm dist-tag add <package>@<good version> latest`.
+Re-run the failed jobs soon after: versions already on npm are skipped, and a version lower than the current `latest` is refused. If tagging failed and `main` has moved on, create the tag by hand. npm does not let a version number be reused, so for a bad release publish a fixed one and run `npm deprecate <package>@<version> "<reason>"`. To move `latest` back: `npm dist-tag add <package>@<good version> latest`.

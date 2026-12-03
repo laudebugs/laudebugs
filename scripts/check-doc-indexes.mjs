@@ -3,7 +3,7 @@
 // Exempt: TEMPLATE*.md, README.md itself, todo state folders (the board is derived, not indexed),
 // and research notes / reference source mirrors (raw material, indexed by their topic README).
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -19,7 +19,8 @@ const walk = (dir) => {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) {
-      if (!SKIP.some((re) => re.test(relative(ROOT, p)))) {
+      // The patterns are written with "/", and Windows paths use "\\".
+      if (!SKIP.some((re) => re.test(relative(ROOT, p).split(sep).join("/")))) {
         walk(p);
         if (!linked(readme, `${name}/`) && !linked(readme, name)) problems.push(`${relative(ROOT, p)}: not linked from ${relative(ROOT, join(dir, "README.md"))}`);
       }

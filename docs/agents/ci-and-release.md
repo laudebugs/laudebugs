@@ -10,6 +10,10 @@
 - No retries in PR lanes: report flaky tests, do not hide them.
 - Hangs are caught by the test runner's timeout, not by wall-clock assertions.
 
+## Runners
+
+Every job runs on `windows-2025`, as the owner asked (2026-12-02). Steps use `bash`. Code that CI runs must work on Windows and on the Mac and Linux machines it is written on: join paths with `node:path`, and start `pnpm` through a shell.
+
 ## Supply chain
 
 - Pin actions: `gh actions-lock` records each tag's commit in `.github/workflows/actions.lock`; the `lockfile` job in `ci.yml` verifies it.
@@ -20,4 +24,4 @@
 
 ## Releases
 
-A pushed tag `<package folder>-v<version>` publishes that package with npm trusted publishing; see [releasing](../guides/releasing.md) and [ADR 0003](../decisions/0003-publish-from-tags-with-trusted-publishing.md). Merging publishes nothing.
+Changesets and npm trusted publishing: pending changesets open an auto-merging "Version packages" pull request, and its merge publishes and tags. See [releasing](../guides/releasing.md) and [ADR 0004](../decisions/0004-release-with-changesets-on-merge.md).

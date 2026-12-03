@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `R1` |
-| Status | `ongoing` |
+| Status | `done` |
 | Plan | [plan](../../plans/publishing.md), D1 and D2 |
 | Depends on | P1 |
 | ADRs | [0003](../../decisions/0003-publish-from-tags-with-trusted-publishing.md) |
@@ -78,8 +78,8 @@ In the plan.
 - [x] Code review run (2026-12-02), with the new prose; findings and fixes in commit messages
 - [ ] A separate writing review
 - [x] `make check` and `make test` green
-- [ ] Moved to `done/` once a rehearsal run has packed the package
+- [x] Moved to `done/`: the rehearsal run on `main` packed the package
 
 ## Implementation Record
 
-2026-12-02. Built as described. The workflow has not run: a rehearsal needs it on `main`. Nothing has been published through it.
+2026-12-02. Built as described. A rehearsal on `main` passed on 2026-12-02. The tag design was then replaced by Changesets ([R2](../ongoing/R2-changesets.md)).
