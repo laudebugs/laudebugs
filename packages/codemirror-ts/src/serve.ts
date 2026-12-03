@@ -63,6 +63,8 @@ const warm = (service: TypeService) => {
  * each document outside a group. Give the services it makes one `registry` and they share the parsed libraries. Call this while the
  * worker script first runs: messages that arrive before a listener is set are lost.
  *
+ * Files to add and imports to list come before all else, and a change to the text does not cancel them.
+ *
  * Questions are answered one at a time, those about a position (completions, hovers, details, signature help and definitions) first,
  * though at most four of them while an error check or a queries request waits, and documents take turns. Only one error
  * check and one queries request per document ever wait: further requests join them and receive the same answer, about
@@ -182,10 +184,11 @@ export function serve(port: Port, create: () => TypeService | Promise<TypeServic
         return service.imports();
       }
       if (!service.addFile || !file) throw new Error('this service does not take files');
-      service.addFile(file.path, file.text);
-      // The document's own errors may be out of date too, not only its group's.
-      send({ type: 'stale', doc: document.id });
-      outdate(document);
+      if (service.addFile(file.path, file.text) !== false) {
+        // The document's own errors may be out of date too, not only its group's.
+        send({ type: 'stale', doc: document.id });
+        outdate(document);
+      }
       return null;
     });
   };

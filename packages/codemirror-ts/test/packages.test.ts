@@ -138,13 +138,21 @@ it('lists the packages imported, each once', () => {
       "// import y from 'commented';",
     ].join('\n'),
   );
-  expect(typed.imports()).toEqual(['shop', '@acme/shop', 'lazy', 'node:fs']);
+  // Not node:fs, which no supplied file could answer.
+  expect(typed.imports()).toEqual(['shop', '@acme/shop', 'lazy']);
 });
 
-it('leaves resolution alone where the module setting rules a bundler out', () => {
-  const typed = createTypeService({ ts, libs, compilerOptions: { module: ts.ModuleKind.CommonJS } });
-  typed.update('export const a = 1;');
-  expect(typed.diagnostics().filter((item) => item.code === 5095)).toEqual([]);
+// Asserted on the settings themselves: TypeScript 6 resolves ES modules this way unasked, but 5, also allowed, does not.
+it.each([
+  ['by default', undefined, ts.ModuleResolutionKind.Bundler],
+  ['for preserved modules', { module: ts.ModuleKind.Preserve }, ts.ModuleResolutionKind.Bundler],
+  ['for CommonJS', { module: ts.ModuleKind.CommonJS }, undefined],
+  ['for Node modules', { module: ts.ModuleKind.NodeNext }, undefined],
+  ['where one is set', { moduleResolution: ts.ModuleResolutionKind.Node10 }, ts.ModuleResolutionKind.Node10],
+])('sets how imports resolve %s', (_, compilerOptions, expected) => {
+  const made = vi.fn(ts.createLanguageService);
+  createTypeService({ ts: { ...ts, createLanguageService: made }, libs, compilerOptions }).dispose();
+  expect(made.mock.calls[0]?.[0].getCompilationSettings().moduleResolution).toBe(expected);
 });
 
 describe('through the worker', () => {
@@ -184,6 +192,10 @@ describe('through the worker', () => {
     const checked = client.diagnostics();
     await added;
     expect(codes(await checked)).toEqual([MISMATCH]);
+    await settle();
+    expect(stale).toBe(1);
+    // The same text again is nothing new to look at.
+    await client.addFile('node_modules/shop/index.d.ts', TYPES);
     await settle();
     expect(stale).toBe(1);
     await expect(client.addFile('shop.d.ts', '')).rejects.toThrow('node_modules');

@@ -69,7 +69,7 @@ worker.terminate(); // once no editor needs it
 - Dispose of an opened client when its editor goes. Disposing the client `connect` returned ends them all.
 - The selected suggestion shows its signature, documentation and tags beside the list, asked for only then.
 - While a call is typed, its signature shows above the line (below, where there is no room) with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it. It closes on Escape, on leaving the call, on moving into the `{ }` body of a function passed to it, and when the editor loses focus, a click on the hint included.
-- Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library, the globals or another file of the group, the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
+- Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library, the globals, a supplied package file or another file of the group, the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
 - Switch features off with `typescript(client, { completions: false, definition: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
 - `renderHover` and `renderDetails` draw the hover and a suggestion's details your way. Each is given the answer and returns an element; if it throws or returns something else, the default is drawn and the error logged. `documentation` and tags come from comments anyone may have written, so insert what you are given with `textContent`, not `innerHTML`:
 
@@ -128,11 +128,11 @@ createTypeService({
 });
 ```
 
-Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules.
+Without the `dom` library there is no `document`, `window` or `console`; add `'dom'` to the names, or declare what you need in `globals`. Imports of other packages are reported as unknown modules until you supply their types (see Types of packages).
 
 ## Several editors on one worker
 
-`serve` calls `create` once for each document outside a group, and each service sees only its own source and globals. Give them one registry, and those with the same `target`, `module` and `jsx` options parse each library once between them. Fetch the libraries once, outside `create`, without awaiting before `serve`:
+`serve` calls `create` once for each document outside a group, and each service sees only its own source, globals and supplied files. Give them one registry, and those with the same `target`, `module` and `jsx` options parse each library once between them. Fetch the libraries once, outside `create`, without awaiting before `serve`:
 
 ```ts
 const libs = fetch('/libs.json')
@@ -167,7 +167,7 @@ const main = client.open({ group: 'post-1', name: 'main.ts' }); // import { pric
 
 Here `options` is your function returning what `createTypeService` takes. Give each editor its own client, as for any other; the client `connect` returned is in no group. When one document changes, opens or closes, the editors of the others in its group check their errors and answer their `// ^?` comments again after `errorDelayMs`. Without CodeMirror, `client.onStale(listener)` says when. A name is used once in a group; a second document asking for it is refused. `declare global` reaches the group and no further. Go to definition on an imported name calls `onDefinition` with the other file's name.
 
-With `typescript(client, { autoImport: true })`, suggestions also include what the other files of the group export, each shown with its module. Accepting one inserts the name and its import as one change, so one undo removes both. If the text changes in the moment before the worker says what to import, only the name goes in, or nothing if you are no longer typing that word. It is off unless switched on. With the service itself, ask `completions(position, { autoImport: true })`; `details` of such an entry returns `edits`.
+With `typescript(client, { autoImport: true })`, suggestions also include what the other files of the group export, and what supplied packages already imported export, each shown with its module. Accepting one inserts the name and its import as one change, so one undo removes both. If the text changes in the moment before the worker says what to import, only the name goes in, or nothing if you are no longer typing that word. It is off unless switched on. With the service itself, ask `completions(position, { autoImport: true })`; `details` of such an entry returns `edits`.
 
 Without a worker, `createTypeProject(options).file('prices.ts')` returns a service for that file; disposing of it removes the file.
 
@@ -184,11 +184,11 @@ createTypeService({
 });
 
 // Or later, from the page
-const wanted = await client.imports(); // such as ['shop']
-for (const name of wanted) await client.addFile(`node_modules/${name}/index.d.ts`, await typesOf(name));
+const used = await client.imports(); // every package the source imports, typed or not, such as ['shop']
+for (const name of used) await client.addFile(`node_modules/${name}/index.d.ts`, await typesOf(name));
 ```
 
-Here `typesOf` is yours. Editors check again after `errorDelayMs` once a file is added; without CodeMirror, `client.onStale` says when. Imports resolve as a bundler resolves them, reading a package's `package.json` and falling back to `@types`. A file added to one document serves that document, or its whole group. If you set `compilerOptions.module` to something other than ES modules or `Preserve`, set `moduleResolution` to suit.
+Here `typesOf` is yours. Editors check again after `errorDelayMs` once a file is added; without CodeMirror, `client.onStale` says when. Imports resolve as a bundler resolves them, reading a package's `package.json` and falling back to `@types`. A file added to one document serves that document, or its whole group. Documents outside a group each keep, and parse, their own copy. `imports` gives the package of `shop/sub` as `shop`, and leaves out `node:` names, which no added file answers. If you set `compilerOptions.module` to something other than ES modules or `Preserve`, set `moduleResolution` to suit.
 
 ## The worker and its client
 
@@ -197,6 +197,7 @@ TypeScript is large and its first answers are slow, so run it off the main threa
 Call `serve` while the worker script first runs, with no `await` before it, or early messages are lost. `create` may return a promise, for libraries that are fetched.
 
 - The first document's service is warmed up before the first client's `ready` resolves.
+- `addFile` and `imports` requests are served before everything else, and typing does not cancel them.
 - Questions about a position (completions, hovers, details, signature help and definitions) are answered before a waiting error check or queries request, but at most four before those get their turn.
 - A question about a position still waiting when the source changes comes back empty, since its position no longer means anything.
 - The page and the worker script must speak the same protocol, as the same version does; the client refuses another.

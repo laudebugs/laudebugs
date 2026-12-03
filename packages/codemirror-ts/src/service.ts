@@ -87,8 +87,8 @@ export interface SignatureHelp {
 /** Where a name is defined. */
 export interface Definition {
   /**
-   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, or another file of the project, such
-   * as `other.ts`.
+   * The source's own file name, `globals.d.ts`, a library such as `lib.es5.d.ts`, another file of the project, such as
+   * `other.ts`, or a supplied one, such as `node_modules/pkg/index.d.ts`.
    */
   file: string;
   /** Whether that is the source itself, so that the offsets are into it. */
@@ -106,7 +106,7 @@ export interface TypeServiceOptions {
   /** Extra declarations the code may rely on, such as a `console` when no DOM library is loaded. */
   globals?: string;
   /**
-   * Added to the defaults of strict, ES2022 and ES modules. `lib`, `noLib`, `types`, `noEmit` and
+   * Added to the defaults of strict, ES2022, ES modules and, where `module` allows it, a bundler's resolution. `lib`, `noLib`, `types`, `noEmit` and
    * `moduleDetection` are set by the service and cannot be changed.
    */
   compilerOptions?: ts.CompilerOptions;
@@ -116,7 +116,7 @@ export interface TypeServiceOptions {
   files?: ReadonlyMap<string, string>;
   /**
    * Give several services the same registry, made with `ts.createDocumentRegistry(true)`, and those whose `target`,
-   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source and globals.
+   * `module` and `jsx` options match parse each library once between them. Each service still sees only its own source, globals and supplied files.
    */
   registry?: ts.DocumentRegistry;
 }
@@ -143,8 +143,11 @@ export interface TypeService {
    * `node_modules/pkg/index.d.ts`. Imports are resolved among these as a bundler would; nothing is fetched. In a
    * project, every file sees it.
    */
-  addFile?(path: string, text: string): void;
-  /** The packages the source imports, such as `lodash` or `@scope/name`, whether or not their types are known. */
+  addFile?(path: string, text: string): boolean | undefined;
+  /**
+   * The packages the source imports, such as `lodash` or `@scope/name`, whether or not their types are known. Not
+   * `node:` names, which no supplied file could answer; give such types through `globals`.
+   */
   imports?(): string[];
   dispose(): void;
 }
@@ -157,13 +160,14 @@ export interface TypeProject {
   /** Adds an empty file. The name ends in `.ts` or `.tsx` and is no other file's, whatever the case of its letters. */
   file(name: string): FullTypeService;
   /** As `TypeService.addFile`. Optional, for a project of your own. */
-  addFile?(path: string, text: string): void;
+  addFile?(path: string, text: string): boolean | undefined;
   dispose(): void;
 }
 
 /** What `createTypeProject` returns. */
 export interface FullTypeProject extends TypeProject {
-  addFile(path: string, text: string): void;
+  /** Returns whether anything changed. */
+  addFile(path: string, text: string): boolean;
 }
 
 /** What `createTypeService` returns: a service with every feature. */
@@ -172,7 +176,8 @@ export interface FullTypeService extends TypeService {
   details(position: number, entry: CompletionName): Details | null;
   signatureHelp(position: number): SignatureHelp | null;
   definition(position: number): Definition[];
-  addFile(path: string, text: string): void;
+  /** Returns whether anything changed. */
+  addFile(path: string, text: string): boolean;
   imports(): string[];
 }
 
@@ -190,7 +195,7 @@ const packagePath = (path: string) => {
 
 /** The package a module specifier names, or undefined for a path or a package's own `#` name. */
 const packageOf = (specifier: string) => {
-  if (specifier === '' || /^[./#]/.test(specifier)) return undefined;
+  if (specifier === '' || /^[./#]|^node:/.test(specifier)) return undefined;
   const parts = specifier.split('/');
   return parts.slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
 };
@@ -285,10 +290,11 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
   const add = (path: string, text: string) => {
     if (!packagePath(path)) throw new Error(`${caller}: "${path}" is not a path under node_modules/`);
     const full = `${own}/${path}`;
-    if (files.get(full) === text) return;
+    if (files.get(full) === text) return false;
     supplied.add(full);
     write(full, text);
     added = true;
+    return true;
   };
   for (const [path, text] of options.files ?? []) add(path, text);
 
@@ -511,7 +517,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       },
 
       addFile(path, text) {
-        if (!gone()) add(path, text);
+        return !gone() && add(path, text);
       },
 
       imports() {
@@ -553,7 +559,7 @@ function projectOf(options: TypeServiceOptions, caller: string): FullTypeProject
       return viewOf(name);
     },
     addFile(path, text) {
-      if (!ended) add(path, text);
+      return !ended && add(path, text);
     },
     dispose() {
       if (ended) return;

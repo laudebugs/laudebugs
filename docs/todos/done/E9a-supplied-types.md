@@ -83,8 +83,8 @@ None.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
@@ -98,3 +98,5 @@ None.
 - `addFile` answers when the file is in, and marks the document, and its group, out of date. `addFile` and `imports` are optional on `TypeService`, `TypeProject` and `TypeClient`. The protocol is 9.
 
 That no network request is made is tested by replacing `fetch` and `XMLHttpRequest`. Verified in headless Chrome: the error of a missing package goes once its types are supplied.
+
+Review found no leak over repeated additions. `imports` now leaves out `node:` names, and adding a file's own text again marks nothing out of date.
