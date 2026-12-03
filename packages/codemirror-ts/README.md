@@ -215,7 +215,7 @@ service.diagnostics(); // []
 
 ## A whole project
 
-To type-check the sources of a repository, such as examples that import its own packages, supply its files at their paths with its links, and open each source in one project.
+To type-check the sources of a repository, such as examples that import its own packages, supply its files at their paths, and its links as `links`, and open each source in one project.
 
 **Ambient types.** `compilerOptions.types` is always empty, so bring declarations such as Node's in through `globals`. Write `/// <reference types="node" />` for types supplied at `node_modules/@types/node`, and `/// <reference path="…" />` with the real path for types anywhere else:
 
@@ -233,31 +233,31 @@ const project = createTypeProject({
 project.file('repo/examples/a.ts').diagnostics(); // []
 ```
 
-**One project.** A project parses each supplied file once. Services apart each parse their own, even with one registry. Where your page opens each source as the only document of its own group, `createProject` can still give them all one project:
+**One project.** A project parses each supplied file once. Separate services each parse their own copy of the supplied files, even with one registry. Where your page opens sources in many groups, `createProject` can still give them all one project:
 
 ```ts
 const shared = createTypeProject(await options()); // `options` is your function, as above
 
 serve(self, async () => createTypeService(await options()), {
-  createProject: (group) => {
-    const view = shared.file(group); // the page names each group by its source's path
-    return { file: () => view, dispose: () => view.dispose() };
-  },
+  // The page names each document by its source's path; serve disposes of each one's service when it closes.
+  createProject: () => ({ file: (name) => shared.file(name), dispose() {} }),
 });
 ```
 
-Their editors are then not told when another of them changes; open them into one group if they import each other.
+A name can then be open once on the whole page. Documents of one group are told when another of them changes, and when one adds a file; documents of different groups share the parsed files but are not told. Open documents that import each other into one group.
 
-**Fewer suggestions.** To choose what is offered, wrap the service. TypeScript sorts what the code declares, and the members of a value, before `'15'`:
+**Fewer suggestions.** To choose what is offered, wrap the service. Each completion has TypeScript's sort key, `sortText`: names the source declares or imports, and members of a value, sort before `'15'`; globals and keywords are `'15'`; suggestions to import are later, and have a `source`. This keeps all but globals and keywords:
 
 ```ts
-const near = (view: TypeService): TypeService => ({
+const near = <S extends TypeService>(view: S): S => ({
   ...view,
   completions(position, options) {
     const found = view.completions(position, options);
-    return { ...found, items: found.items.filter((item) => item.sortText < '15') };
+    return { ...found, items: found.items.filter((item) => item.sortText < '15' || item.source !== undefined) };
   },
 });
+
+// In `createProject` above: file: (name) => near(shared.file(name))
 ```
 
 ## Types of packages

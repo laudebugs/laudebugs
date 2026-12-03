@@ -1,16 +1,16 @@
 # The adapter that was run
 
-Throwaway code, kept as a starting point. It is not built or tested here.
+Throwaway code, kept as a starting point. It is not built or tested by this repository; it type-checked with `strict` when it was run. It assumes one document in each group, as buildanagent opens its examples.
 
 ```ts
 // A throwaway stand-in for buildanagent's ts-worker.ts and type-service.ts, built on the package's own service.
-import { createTypeProject, type FullTypeProject, serve, type TypeService } from '@laudebugs/codemirror-ts';
+import { createTypeProject, type FullTypeProject, type FullTypeService, serve, type TypeService } from '@laudebugs/codemirror-ts';
 import ts from 'typescript';
 
 interface TypesPack {
   files: Record<string, string>;
   realpaths: Record<string, string>;
-  options: Record<string, unknown>;
+  options: ts.CompilerOptions;
 }
 
 const BUILT_INS = new Set('Array Date Error JSON Map Math Number Object Promise RegExp Set String Symbol fetch'.split(' '));
@@ -57,7 +57,7 @@ serve(
     // One project for every example, so that the pack is parsed once; a group is still one example, as the editor asks.
     createProject: async (path) => {
       const view = (await project).file(relative(path));
-      const shown: TypeService = {
+      const shown: FullTypeService = {
         ...view,
         completions(position, options) {
           const found = view.completions(position, options);

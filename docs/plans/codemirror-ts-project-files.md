@@ -26,7 +26,7 @@ Observed with the published 0.11.0 on 2026-12-03: `import "./lib/check.ts"` is u
 
 Its types pack ([source-pack.ts](https://github.com/laudebugs/buildanagent/blob/main/apps/manual/src/playground/source-pack.ts)) is file text by absolute virtual path, a map from each linked path to its real path, and compiler options. Built on 2026-12-03 from a local checkout at `cd472f0f` for 7 examples of `packages/harness/examples`: 594 files, 6.6 million characters, 71 library files, 2 JSON files besides `package.json`, and 31 links. Most link a file to a file; the links of `@buildanagent/agent-safety` and `@types/node` are of folders, and those packages' `package.json` files are held only at the linked path. The options set `allowImportingTsExtensions`, `resolveJsonModule`, `customConditions`, `typeRoots` and `types: ["node"]`.
 
-Throwaway scripts gave TypeScript 6.0.3 that pack through a host shaped as below (libraries as roots, `noLib`, `types: []`, `globals` referencing `@types/node` by its real path), with all 226 of its TypeScript sources that are not declarations as roots:
+Throwaway scripts gave TypeScript 6.0.3 that pack through a host shaped as below (libraries as roots, `noLib`, `types: []`, `globals` referencing `@types/node` by its real path), with the 226 TypeScript sources under its `packages/` that are not declarations as roots:
 
 | Host | Diagnostics in those sources |
 |---|---|
@@ -76,4 +76,3 @@ The 7 examples alone showed no diagnostics even with a package lost, so they can
 ## 7. Outcome
 
 2026-12-03. F1 to F3 are done. Every non-declaration source of the pack, opened in one project, has no diagnostics, and in headless Chrome the first example's check took about half a second ([report](../research/codemirror-ts-linked-project/README.md)). Reviews changed two things above: a file supplied only under a link counts as being at its real path (D3), and no part of a path may begin with `~` (D2). buildanagent still needs its adapter.
-
