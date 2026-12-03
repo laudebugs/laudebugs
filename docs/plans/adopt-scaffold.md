@@ -5,7 +5,7 @@
 - **Baseline:** `main` at `27082c3`, inspected 2026-12-02
 - **Asked for by:** the owner
 - **Builds on:** `laudebugs/scaffold` at `e6ef585`
-- **Todos:** [P1](../todos/done/P1-adopt-scaffold.md), [P2](../todos/ready/P2-fix-type-utilities.md)
+- **Todos:** [P1](../todos/done/P1-adopt-scaffold.md), [P2](../todos/ongoing/P2-fix-type-utilities.md)
 
 ## 1. Goal
 
@@ -28,11 +28,11 @@ The shape is `laudebugs/scaffold`; no other sources were consulted.
 
 ## 5. Order of work
 
-[P1](../todos/done/P1-adopt-scaffold.md) makes the move. [P2](../todos/ready/P2-fix-type-utilities.md) fixes the bugs found on the way and follows it.
+[P1](../todos/done/P1-adopt-scaffold.md) makes the move. [P2](../todos/ongoing/P2-fix-type-utilities.md) fixes the bugs found on the way and follows it.
 
 ## 6. Risks and open questions
 
-- The first tests found bugs in the type utilities, older than this change; they are [P2](../todos/ready/P2-fix-type-utilities.md).
+- The first tests found bugs in the type utilities, older than this change; they are [P2](../todos/ongoing/P2-fix-type-utilities.md).
 - `SECURITY.md` asks for GitHub's private vulnerability reporting, which was switched off for this repository on 2026-12-02. Turning it on is a repository setting.
 - Publishing: how, and whether to publish a fixed version of `@laudebugs/types`.
 - The `NPM_TOKEN` repository secret is now unused; the owner can delete it.

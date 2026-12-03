@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | ID | `P2` |
-| Status | `ready` |
+| Status | `ongoing` |
 | Plan | [plan](../../plans/adopt-scaffold.md), section 6 |
 | Depends on | P1 |
 | ADRs | None |
