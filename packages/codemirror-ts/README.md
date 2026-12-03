@@ -71,7 +71,7 @@ worker.terminate(); // once no editor needs it
 - While a call is typed, its signature shows above the line (below, where there is no room) with the current parameter marked. `(`, `,` or Mod-Shift-Space opens it. It closes on Escape, on leaving the call, on moving into the `{ }` body of a function passed to it, and when the editor loses focus, a click on the hint included.
 - Cmd-click on a Mac or Ctrl-click elsewhere, or F12, on a name selects where the source defines it. For a name defined in a library or the globals the editor stays put and calls `onDefinition({ file, here, from, to })`, if given; nothing is opened.
 - Switch features off with `typescript(client, { completions: false, definition: false, details: false, errors: false, hover: false, signatureHelp: false })`, any of them.
-- `renderHover` and `renderDetails` draw the hover and a suggestion's details your way. Each is given the answer and returns an element; if it throws, the default is drawn and the error logged. The text can come from anyone's documentation comment, so set it with `textContent`, not `innerHTML`:
+- `renderHover` and `renderDetails` draw the hover and a suggestion's details your way. Each is given the answer and returns an element; if it throws or returns something else, the default is drawn and the error logged. `documentation` and tags come from comments anyone may have written, so insert what you are given with `textContent`, not `innerHTML`:
 
   ```ts
   typescript(client, {

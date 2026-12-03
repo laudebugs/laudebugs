@@ -39,7 +39,7 @@ export interface TypescriptOptions {
   details?: boolean;
   /**
    * Draws a suggestion's details in place of the default. Text from a documentation comment is the author's: insert it
-   * as text, not as HTML. The default is drawn if this throws.
+   * as text, not as HTML. The default is drawn if this throws or returns no element.
    */
   renderDetails?: (details: Details) => HTMLElement;
   /**
@@ -168,9 +168,12 @@ export function claim(client: TypeClient, view: object) {
 function drawn<Value>(value: Value, ours: (value: Value) => HTMLElement, theirs?: (value: Value) => HTMLElement) {
   if (theirs) {
     try {
-      return theirs(value);
+      const made = theirs(value);
+      // Anything else, which only untyped code can return, would take CodeMirror's tooltips down with it.
+      if (made?.nodeType === 1) return made;
+      throw new TypeError('the renderer did not return an element');
     } catch (error) {
-      console.error('codemirror-ts: a custom renderer threw', error);
+      console.error('codemirror-ts: a custom renderer failed', error);
     }
   }
   return ours(value);

@@ -26,7 +26,7 @@ const client: TypeClient = {
   dispose() {},
 };
 const view = { state: EditorState.create({ doc: 't', selection: { anchor: 1 } }) } as EditorView;
-const own = (value: object) => ({ custom: value }) as unknown as HTMLElement;
+const own = (value: object) => ({ nodeType: 1, custom: value }) as unknown as HTMLElement;
 const broken = () => {
   throw new Error('no');
 };
@@ -64,9 +64,15 @@ describe.each([
     await expect(draw()).resolves.toMatchObject({ className: ours });
   });
 
+  it.each([undefined, 'text', Promise.resolve()])('draws its own where the renderer returns %o', async (made) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(draw((() => made) as never)).resolves.toMatchObject({ className: ours });
+    expect(log).toHaveBeenCalledOnce();
+  });
+
   it('draws its own, and logs the error, where the renderer throws', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await expect(draw(broken)).resolves.toMatchObject({ className: ours });
-    expect(log).toHaveBeenCalledWith('codemirror-ts: a custom renderer threw', new Error('no'));
+    expect(log).toHaveBeenCalledWith('codemirror-ts: a custom renderer failed', new Error('no'));
   });
 });

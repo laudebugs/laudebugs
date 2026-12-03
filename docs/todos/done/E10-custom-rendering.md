@@ -77,11 +77,13 @@ None.
 
 - [x] Claimed: first commit moved this file `ready/` -> `ongoing/`
 - [x] Follows the applicable guidelines
-- [ ] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
-- [ ] `/writing-review` run on any prose
+- [x] `/code-review` run per `AGENTS.md`; findings and fixes in commit messages
+- [x] `/writing-review` run on any prose
 - [x] `make check` and `make test` green
 - [x] Moved `ongoing/` -> `done/` in the last work commit; plan updated; Implementation Record added
 
 ## Implementation Record
 
 2026-12-03. Built as described. A renderer is given only the answer, not the editor. Verified by Vitest, including a renderer that throws, and in headless Chrome with `?render=custom`.
+
+Review found that a renderer returning no element would stop every tooltip in the editor; the default is drawn then too.
