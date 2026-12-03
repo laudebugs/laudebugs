@@ -1,4 +1,4 @@
-# Releases with Changesets and npm trusted publishing. No npm token exists. See docs/guides/releasing.md.
+# Releases with Changesets and npm trusted publishing. It uses no npm token. See docs/guides/releasing.md.
 #
 # On a push to main:
 # - while changesets are pending, `version` writes the new versions and `version-pr` keeps the "Version packages"
@@ -74,10 +74,10 @@ jobs:
           name: version-patch
           path: ${{ runner.temp }}/version
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # The only job that reads RELEASE_PR_TOKEN. It runs no third-party code, and treats the patch as untrusted: it is
-  # applied to the index only, so the checker that runs is main's.
+  # applied to the index only, so the checker that runs is the base commit's, never one the patch rewrote.
   version-pr:
     needs: version
     runs-on: windows-2025
@@ -98,7 +98,9 @@ jobs:
       - name: Commit the version and check that it changes only versions
         run: |
           set -euo pipefail
-          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$BASE" HEAD
+          # Separate lines: under set -e a failed test on the left of && would not stop the script.
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$BASE" HEAD
           git checkout --quiet --detach "$BASE"
           git apply --cached --binary "$RUNNER_TEMP/version/version.patch"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
@@ -196,6 +198,13 @@ jobs:
               echo "$name@$version is already on npm"
               continue
             fi
+            # A rerun of an old release must not move latest back; npm moves it wherever --tag says.
+            current=$(npm view "$name" dist-tags.latest 2>/dev/null || true)
+            if [ "$dist_tag" = latest ] && [ -n "$current" ] && [[ "$current" != *-* ]] &&
+              [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n1)" != "$version" ]; then
+              echo "::error::$name $version is lower than $current, which latest names"
+              exit 1
+            fi
             npm publish "./out/$file" --access public --tag "$dist_tag"
           done < out/publish.tsv
 
@@ -215,6 +224,9 @@ jobs:
         run: |
           set -euo pipefail
           while IFS=$'\t' read -r _ _ _ _ tag; do
-            gh api "repos/$REPO/git/ref/tags/$tag" >/dev/null 2>&1 && continue
+            if at=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+              [ "$at" = "$GITHUB_SHA" ] || echo "::warning::tag $tag already points at $at, not at this release $GITHUB_SHA"
+              continue
+            fi
             gh api "repos/$REPO/git/refs" --raw-field "ref=refs/tags/$tag" --raw-field "sha=$GITHUB_SHA" >/dev/null
           done < out/publish.tsv
