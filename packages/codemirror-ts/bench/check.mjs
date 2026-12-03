@@ -304,6 +304,65 @@ async function run(browser, url) {
   const silent = await evaluate("[window.asked.includes('details'), !!document.querySelector('.cm-completionInfo')]");
   check('with details off, none are asked or shown', !!popup && !silent[0] && !silent[1], { popup: !!popup, silent });
 
+  await loadDemo(browser, url);
+  const TWO = 'function pad(text: string, width: number): string { return text.padEnd(width); }\n';
+  await evaluate(`(() => {
+    view.focus();
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: ${JSON.stringify(TWO)} }, selection: { anchor: ${TWO.length} } });
+    window.asked.length = 0;
+  })()`);
+  const signature = () => text('.cm-ts-signature');
+  const marked = () => text('.cm-ts-signature strong');
+  await sleep(500);
+  const early = await evaluate("window.asked.includes('signatureHelp')");
+  await type('pad(');
+  const opened = await until(async () => (await marked()) === 'text: string', 5000);
+  check(
+    'typing ( shows the signature with its first parameter marked',
+    !early && !!opened && /pad\(text: string, width: number\): string/.test(await signature()),
+    { early, signature: await signature() },
+  );
+  await type("'a', ");
+  const next = await until(async () => (await marked()) === 'width: number', 5000);
+  check('the next argument marks the next parameter', !!next, await signature());
+
+  // The list first, then the hint.
+  await type('Ma');
+  await until(() => text('.cm-tooltip-autocomplete'), 5000);
+  await evaluate('window.escapes = 0');
+  await key(...ESCAPE);
+  await sleep(300);
+  const afterOne = { list: !(await gone('.cm-tooltip-autocomplete')), hint: !(await gone('.cm-ts-signature')) };
+  await key(...ESCAPE);
+  await sleep(300);
+  const afterTwo = { hint: !(await gone('.cm-ts-signature')), page: await evaluate('window.escapes') };
+  check(
+    'Escape closes the list first, then the hint, and the page sees neither',
+    !afterOne.list && afterOne.hint && !afterTwo.hint && afterTwo.page === 0,
+    { afterOne, afterTwo },
+  );
+
+  const mod = (await evaluate('/Mac/.test(navigator.platform)')) ? 4 : 2;
+  await key(' ', 32, mod | 8);
+  const reopened = await until(async () => (await marked()) === 'width: number', 5000);
+  check('the keyboard opens the hint again', !!reopened, await signature());
+
+  await evaluate('view.dispatch({ selection: { anchor: 0 } })');
+  check(
+    'it closes when the cursor leaves the call',
+    !!(await until(() => gone('.cm-ts-signature'), 5000)),
+    await signature(),
+  );
+
+  await loadDemo(browser, `${url}/?off=signatureHelp`);
+  await evaluate(
+    'window.asked.length = 0; view.focus(); view.dispatch({ selection: { anchor: view.state.doc.length } })',
+  );
+  await type('String(');
+  await sleep(800);
+  const off = await evaluate("[window.asked.includes('signatureHelp'), !!document.querySelector('.cm-ts-signature')]");
+  check('with signature help off, none is asked or shown', !off[0] && !off[1], off);
+
   check('the console has no errors', browser.errors.length === 0, browser.errors);
 }
 

@@ -12,6 +12,7 @@ export {
   type FullTypeService,
   type Hover,
   type Query,
+  type SignatureHelp,
   type TypeService,
   type TypeServiceOptions,
 } from './service.js';

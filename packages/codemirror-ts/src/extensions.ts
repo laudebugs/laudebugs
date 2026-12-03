@@ -14,19 +14,26 @@ import {
   type DecorationSet,
   EditorView,
   hoverTooltip,
+  keymap,
+  showTooltip,
   type Tooltip,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
 import type { TypeClient } from './client.js';
-import type { CompletionName, Details } from './service.js';
+import type { CompletionName, Details, SignatureHelp } from './service.js';
 
 export interface TypescriptOptions {
   /** Suggestions as you type. On unless `false`; off, the editor's other completion sources are left alone. */
   completions?: boolean;
   /** The signature and documentation of the selected suggestion, beside the list. On unless `false`. */
   details?: boolean;
+  /**
+   * The signature of the call being typed, opened by `(` and `,` or by Mod-Shift-Space, and closed by Escape or by
+   * leaving the call. On unless `false`.
+   */
+  signatureHelp?: boolean;
   /** Underlines under errors. On unless `false`. */
   errors?: boolean;
   /** Types on hover. On unless `false`. */
@@ -309,6 +316,125 @@ const twoslashQueries = (client: TypeClient, sync: Sync, delay: number): Extensi
   }),
 ];
 
+function drawSignature({ signatures, active, parameter }: SignatureHelp) {
+  const dom = document.createElement('div');
+  dom.className = 'cm-ts-signature';
+  if (signatures.length > 1)
+    dom.appendChild(document.createElement('small')).textContent = `${active + 1}/${signatures.length} `;
+  const code = dom.appendChild(document.createElement('code'));
+  const text = signatures[active] as string;
+  if (!parameter) code.textContent = text;
+  else {
+    code.append(text.slice(0, parameter.from));
+    code.appendChild(document.createElement('strong')).textContent = text.slice(parameter.from, parameter.to);
+    code.append(text.slice(parameter.to));
+  }
+  return dom;
+}
+
+export const openHint = StateEffect.define<null>();
+const closeHint = StateEffect.define<null>();
+const showHint = StateEffect.define<{ at: number; help: SignatureHelp } | null>();
+const hint = StateField.define<Tooltip | null>({
+  create: () => null,
+  update(shown, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(closeHint)) return null;
+      if (effect.is(showHint)) {
+        const next = effect.value;
+        // Above the line, so that the list of suggestions below it stays clear.
+        return next && { pos: next.at, above: true, create: () => ({ dom: drawSignature(next.help) }) };
+      }
+    }
+    return shown && transaction.docChanged ? { ...shown, pos: transaction.changes.mapPos(shown.pos) } : shown;
+  },
+  provide: (field) => showTooltip.from(field),
+});
+
+/** The signature of the call at the cursor, or undefined if it cannot be had for the editor as it now is. */
+export async function signatureAt(
+  client: TypeClient,
+  sync: Sync,
+  view: { readonly state: EditorState },
+): Promise<{ at: number; help: SignatureHelp } | null | undefined> {
+  if (!serves(client, view)) return null;
+  sync(view.state);
+  const { doc, selection } = view.state;
+  const at = selection.main.head;
+  const help = await client.signatureHelp?.(at).catch(() => null);
+  if (view.state.doc !== doc || view.state.selection.main.head !== at) return undefined;
+  return help ? { at, help } : null;
+}
+
+/** Whether an update is the reader typing the start of a call or of its next argument. */
+const startsArgument = (update: ViewUpdate) =>
+  update.transactions.some((transaction) => {
+    let found = false;
+    if (transaction.isUserEvent('input.type')) {
+      transaction.changes.iterChanges((_from, _to, _a, _b, inserted) => {
+        found ||= /[(,]/.test(inserted.toString());
+      });
+    }
+    return found;
+  });
+
+/** Asks nothing until a hint is wanted, then follows the cursor until it leaves the call. */
+const signatureHints = (client: TypeClient, sync: Sync): Extension => [
+  hint,
+  ViewPlugin.define((view) => {
+    let wanted = false;
+    let latest = 0;
+    let gone = false;
+    const ask = async () => {
+      const turn = ++latest;
+      const found = await signatureAt(client, sync, view);
+      // A later question follows whatever changed the editor, and answers for it.
+      if (gone || !wanted || turn !== latest || found === undefined) return;
+      wanted = found !== null;
+      if (found || view.state.field(hint)) view.dispatch({ effects: showHint.of(found) });
+    };
+    return {
+      update(update: ViewUpdate) {
+        const effects = update.transactions.flatMap((transaction) => transaction.effects);
+        if (effects.some((effect) => effect.is(closeHint))) wanted = false;
+        const opened = effects.some((effect) => effect.is(openHint)) || startsArgument(update);
+        if (opened) wanted = true;
+        if (update.focusChanged && !update.view.hasFocus && wanted) {
+          wanted = false;
+          // Not during an update, which is when focus is reported.
+          queueMicrotask(() => !gone && update.view.dispatch({ effects: closeHint.of(null) }));
+        }
+        // Asked after the update is over, so that the answer is not dispatched within it.
+        if (wanted && (opened || update.docChanged || update.selectionSet)) queueMicrotask(ask);
+      },
+      destroy() {
+        gone = true;
+      },
+    };
+  }),
+  keymap.of([
+    {
+      key: 'Mod-Shift-Space',
+      run(view) {
+        view.dispatch({ effects: openHint.of(null) });
+        return true;
+      },
+    },
+  ]),
+  // After the handler for the list of suggestions, which Escape therefore closes first.
+  Prec.highest(
+    EditorView.domEventHandlers({
+      keydown(event, view) {
+        if (event.key !== 'Escape' || !view.state.field(hint)) return false;
+        view.dispatch({ effects: closeHint.of(null) });
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
+      },
+    }),
+  ),
+];
+
 /** Escape with suggestions open closes them and goes no further, so the page around the editor does not react too. */
 const escapeStays = Prec.highest(
   EditorView.domEventHandlers({
@@ -329,6 +455,8 @@ const theme = EditorView.baseTheme({
   '.cm-ts-hover': { padding: '4px 8px', maxWidth: '40em', whiteSpace: 'pre-wrap' },
   '.cm-ts-hover p': { margin: '4px 0 0' },
   '.cm-ts-details': { whiteSpace: 'pre-wrap', maxWidth: '40em' },
+  '.cm-ts-signature': { padding: '4px 8px', maxWidth: '40em', whiteSpace: 'pre-wrap' },
+  '.cm-ts-signature strong': { textDecoration: 'underline' },
   '.cm-ts-details p': { margin: '4px 0 0' },
   '.cm-ts-query': { paddingLeft: '1ch', opacity: '0.7', fontStyle: 'italic' },
 });
@@ -342,8 +470,8 @@ const theme = EditorView.baseTheme({
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
   const { completions = true, details = true, errors = true, hover = true } = options;
-  const { twoslash = false, errorDelayMs = 300 } = options;
-  if (!completions && !errors && !hover && !twoslash) return [];
+  const { signatureHelp = true, twoslash = false, errorDelayMs = 300 } = options;
+  if (!completions && !errors && !hover && !signatureHelp && !twoslash) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);
@@ -361,6 +489,7 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
   return [
     follow,
     completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync, { details })] })] : [],
+    signatureHelp ? signatureHints(client, sync) : [],
     errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
     hover ? hoverTooltip(hoverSource(client, sync)) : [],
     twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],
