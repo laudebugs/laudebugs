@@ -107,4 +107,6 @@ In Node, medians of 60 keystrokes, with a second shape made of functions with lo
 
 TypeScript 6.0.3's parser alone shows the same split: for one typed character it updates 2,000 lines of short statements in about 2 ms against 6 ms for a fresh parse, and 1,300 lines of functions in about 4 ms against 1 ms.
 
-A first round of measurements found the change range slower everywhere. It was wrong: each edit in the benchmark undid the one before somewhere else, so every change spanned half the file. Review caught it.
+The Node comparison called the built service with `lib: es2022`. Short statements were repeats of a type alias, an empty typed array and an exported `map` over it; functions were repeats of a 19-line function holding four loops with an `if` inside; both ended in `Math.`. Each of the 60 rounds typed one `a` at the end and timed a completion there, then typed one `;` at the start of a line half way down and timed a check.
+
+A first round of measurements found the change range slower throughout. Each of its edits also undid the one before elsewhere in the file, so a change spanned half of it, and those figures say nothing about typing.
