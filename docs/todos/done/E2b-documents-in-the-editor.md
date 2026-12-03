@@ -91,7 +91,7 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built as described; the demo gained `?off=completions,errors,hover` so that the switches are checked in the browser. No message changed, so the protocol stays 2. Sixteen browser checks pass.
+2026-12-02. Built as described; the demo gained `?off=completions,errors,hover` so that the switches are checked in the browser. No message changed, so the protocol stays 2. Sixteen browser checks pass.
 
 `bench:browser`, Apple M1 Pro, served locally, headless Chrome:
 

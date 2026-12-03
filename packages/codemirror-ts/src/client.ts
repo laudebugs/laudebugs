@@ -8,7 +8,7 @@ import {
   type ToWorker,
   timers,
 } from './protocol.js';
-import type { Completions, Diagnostic, Hover } from './service.js';
+import type { Completions, Diagnostic, Hover, Query } from './service.js';
 
 export interface ConnectOptions {
   /**
@@ -26,6 +26,8 @@ export interface TypeClient {
   diagnostics(): Promise<Diagnostic[]>;
   completions(position: number): Promise<Completions>;
   hover(position: number): Promise<Hover | null>;
+  /** Answers every `// ^?` comment. Optional, for a client of your own. */
+  queries?(): Promise<Query[]>;
   /**
    * Rejects what is pending and releases the document. The client that `connect` returned releases the whole worker's
    * services and ends every client opened from it. Ending the worker is the caller's.
@@ -35,6 +37,7 @@ export interface TypeClient {
 
 /** A client that can open others on its worker: what `connect` returns. */
 export interface WorkerClient extends TypeClient {
+  queries(): Promise<Query[]>;
   /**
    * A client for another document on the same worker, with its own source. Dispose of it when its editor goes. Where
    * the document cannot be had, as after dispose, the new client's `ready` and every request reject.
@@ -95,6 +98,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
       diagnostics: refuse,
       completions: refuse,
       hover: refuse,
+      queries: refuse,
       open: () => refusedClient(reason),
       dispose() {},
     };
@@ -234,6 +238,7 @@ export function connect(port: Port, options: ConnectOptions = {}): WorkerClient 
     diagnostics: () => ask(document, 'diagnostics'),
     completions: (position) => ask(document, 'completions', position),
     hover: (position) => ask(document, 'hover', position),
+    queries: () => ask(document, 'queries'),
     open: () => open(document),
     dispose: () => dispose(document),
   });

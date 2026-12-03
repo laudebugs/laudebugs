@@ -8,8 +8,17 @@ import {
   completionStatus,
 } from '@codemirror/autocomplete';
 import { type Diagnostic, linter } from '@codemirror/lint';
-import { type EditorState, type Extension, Prec, type Text } from '@codemirror/state';
-import { EditorView, hoverTooltip, type Tooltip, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { type EditorState, type Extension, Prec, StateEffect, StateField, type Text } from '@codemirror/state';
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  hoverTooltip,
+  type Tooltip,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from '@codemirror/view';
 import type { TypeClient } from './client.js';
 
 export interface TypescriptOptions {
@@ -19,7 +28,9 @@ export interface TypescriptOptions {
   errors?: boolean;
   /** Types on hover. On unless `false`. */
   hover?: boolean;
-  /** How long typing must pause before errors are checked, in milliseconds. 300 unless set. */
+  /** Shows, after each `// ^?` comment, the type of the name above the caret. Off unless `true`. */
+  twoslash?: boolean;
+  /** How long typing must pause before errors are checked and queries answered, in milliseconds. 300 unless set. */
   errorDelayMs?: number;
 }
 
@@ -166,6 +177,76 @@ export function hoverSource(client: TypeClient, sync: Sync) {
   };
 }
 
+class Answer extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+  eq(other: Answer) {
+    return other.text === this.text;
+  }
+  toDOM() {
+    const dom = document.createElement('span');
+    dom.className = 'cm-ts-query';
+    dom.textContent = this.text;
+    return dom;
+  }
+}
+
+const showAnswers = StateEffect.define<DecorationSet>();
+const answers = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(shown, transaction) {
+    for (const effect of transaction.effects) if (effect.is(showAnswers)) return effect.value;
+    if (!transaction.docChanged) return shown;
+    // An answer whose comment line is edited goes at once: moved along, it could land on another line.
+    const { changes, startState } = transaction;
+    return shown.update({ filter: (at) => !changes.touchesRange(startState.doc.lineAt(at).from, at) }).map(changes);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+/** Where the answers to the source's `// ^?` comments belong, or undefined if they cannot be had for this state. */
+export async function answered(client: TypeClient, sync: Sync, view: { readonly state: EditorState }) {
+  if (!serves(client, view)) return undefined;
+  const { doc } = view.state;
+  // Nothing to ask where there is no such comment.
+  if (!doc.toString().includes('^?')) return Decoration.none;
+  sync(view.state);
+  const found = await client.queries?.().catch(() => undefined);
+  if (!found || view.state.doc !== doc) return undefined;
+  return Decoration.set(
+    found.map(({ at, text }) =>
+      Decoration.widget({ widget: new Answer(text), side: 1 }).range(Math.min(at, doc.length)),
+    ),
+    true,
+  );
+}
+
+/** Asks about the `// ^?` comments at the start and whenever typing pauses. */
+const twoslashQueries = (client: TypeClient, sync: Sync, delay: number): Extension => [
+  answers,
+  ViewPlugin.define((view) => {
+    let gone = false;
+    const run = async () => {
+      const found = await answered(client, sync, view);
+      if (gone || !found || (found === Decoration.none && view.state.field(answers) === Decoration.none)) return;
+      view.dispatch({ effects: showAnswers.of(found) });
+    };
+    let timer = setTimeout(run, 0);
+    return {
+      update(update: ViewUpdate) {
+        if (!update.docChanged) return;
+        clearTimeout(timer);
+        timer = setTimeout(run, delay);
+      },
+      destroy() {
+        gone = true;
+        clearTimeout(timer);
+      },
+    };
+  }),
+];
+
 /** Escape with suggestions open closes them and goes no further, so the page around the editor does not react too. */
 const escapeStays = Prec.highest(
   EditorView.domEventHandlers({
@@ -185,6 +266,7 @@ const escapeStays = Prec.highest(
 const theme = EditorView.baseTheme({
   '.cm-ts-hover': { padding: '4px 8px', maxWidth: '40em', whiteSpace: 'pre-wrap' },
   '.cm-ts-hover p': { margin: '4px 0 0' },
+  '.cm-ts-query': { paddingLeft: '1ch', opacity: '0.7', fontStyle: 'italic' },
 });
 
 /**
@@ -195,8 +277,8 @@ const theme = EditorView.baseTheme({
  * in use gets no answers, and an error in the console says why.
  */
 export function typescript(client: TypeClient, options: TypescriptOptions = {}): Extension {
-  const { completions = true, errors = true, hover = true, errorDelayMs = 300 } = options;
-  if (!completions && !errors && !hover) return [];
+  const { completions = true, errors = true, hover = true, twoslash = false, errorDelayMs = 300 } = options;
+  if (!completions && !errors && !hover && !twoslash) return [];
   const sync = sourceSync(client);
   const follow = ViewPlugin.define((view) => {
     const release = claim(client, view);
@@ -216,6 +298,7 @@ export function typescript(client: TypeClient, options: TypescriptOptions = {}):
     completions ? [escapeStays, autocompletion({ override: [completionSource(client, sync)] })] : [],
     errors ? linter(lintSource(client, sync), { delay: errorDelayMs }) : [],
     hover ? hoverTooltip(hoverSource(client, sync)) : [],
+    twoslash ? twoslashQueries(client, sync, errorDelayMs) : [],
     theme,
   ];
 }

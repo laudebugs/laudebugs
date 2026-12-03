@@ -1,4 +1,4 @@
-import type { Completions, Diagnostic, Hover } from './service.js';
+import type { Completions, Diagnostic, Hover, Query } from './service.js';
 
 /**
  * The part of a Worker, a MessagePort or a worker's own global scope that the two sides use. `onmessage` takes any
@@ -17,12 +17,13 @@ export interface Results {
   diagnostics: Diagnostic[];
   completions: Completions;
   hover: Hover | null;
+  queries: Query[];
 }
 
 export type Question = keyof Results;
 
 /** Raised with every change to the messages: a page can meet a worker script cached from another version. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** `doc` says which document is meant. Document 0 is there from the start. */
 export type ToWorker =

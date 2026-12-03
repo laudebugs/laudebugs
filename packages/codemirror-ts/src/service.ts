@@ -34,6 +34,14 @@ export interface Hover {
   documentation: string;
 }
 
+/** The answer to one `// ^?` comment. */
+export interface Query {
+  /** Where the comment's line ends: the place to show the answer. */
+  at: number;
+  /** The signature on one line, cut off if very long. */
+  text: string;
+}
+
 export interface TypeServiceOptions {
   /** The TypeScript module, so the application chooses the version and how it is loaded. */
   ts: typeof ts;
@@ -61,7 +69,14 @@ export interface TypeService {
   diagnostics(): Diagnostic[];
   completions(position: number): Completions;
   hover(position: number): Hover | null;
+  /** Answers every `// ^?` comment. */
+  queries?(): Query[];
   dispose(): void;
+}
+
+/** What `createTypeService` returns: a service with every feature. */
+export interface FullTypeService extends TypeService {
+  queries(): Query[];
 }
 
 // The word being typed, with the # of a private member. The two joiners may appear inside identifiers.
@@ -87,10 +102,14 @@ const versionOf = (registry: ts.DocumentRegistry, text: string) => {
   return version;
 };
 
+// A line comment of its own whose caret points at the line above.
+const QUERY = /^([ \t]*)\/\/[ \t]*\^\?/gm;
+const COMMENT_LINE = /^[ \t]*\/\//;
+const LONGEST_ANSWER = 200;
 // Far longer than any name; searching the whole text before the position grows quadratically on long runs.
 const LONGEST_WORD = 512;
 
-export function createTypeService(options: TypeServiceOptions): TypeService {
+export function createTypeService(options: TypeServiceOptions): FullTypeService {
   const { ts: compiler, libs, globals, fileName = 'main.ts', registry } = options;
   if (libs.size === 0) throw new Error('createTypeService: no library files; pass the result of collectLibs');
 
@@ -220,6 +239,42 @@ export function createTypeService(options: TypeServiceOptions): TypeService {
         text: compiler.displayPartsToString(info.displayParts),
         documentation: compiler.displayPartsToString(info.documentation),
       };
+    },
+
+    queries() {
+      const text = source();
+      const lineEnd = (from: number) => {
+        const newline = text.indexOf('\n', from);
+        const end = newline === -1 ? text.length : newline;
+        return text[end - 1] === '\r' ? end - 1 : end;
+      };
+      const found: Query[] = [];
+      for (const match of text.matchAll(QUERY)) {
+        const start = match.index;
+        const slashes = start + (match[1] as string).length;
+        const above = text.lastIndexOf('\n', start - 2) + 1;
+        const column = match[0].length - 2;
+        // Cheap rejections come first: finding the enclosing comment below reads a whole run of comments.
+        if (above + column >= lineEnd(above)) continue;
+        // A comment above has nothing to ask about; passing it by also keeps a long run of queries cheap, since
+        // finding the enclosing comment reads the whole run. On the first line, "above" is the comment itself.
+        if (COMMENT_LINE.test(text.slice(above, above + LONGEST_WORD))) continue;
+        // Not a comment of its own where the same characters sit in a string, a template or a block comment.
+        if (service.getSpanOfEnclosingComment(main, slashes + 2, false)?.start !== slashes) continue;
+        const info = service.getQuickInfoAtPosition(main, above + column);
+        if (!info) continue;
+        // Not one pattern over the whole text: whitespace without a newline would make it backtrack for seconds.
+        const answer = compiler
+          .displayPartsToString(info.displayParts)
+          .split('\n')
+          .map((line) => line.trim())
+          .join(' ');
+        found.push({
+          at: lineEnd(slashes),
+          text: answer.length > LONGEST_ANSWER ? `${answer.slice(0, LONGEST_ANSWER - 1)}…` : answer,
+        });
+      }
+      return found;
     },
 
     dispose() {

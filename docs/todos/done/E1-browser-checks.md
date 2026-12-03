@@ -92,7 +92,7 @@ None.
 
 ## Implementation Record
 
-2026-12-03. Built as described, with the browser helper in `bench/chrome.mjs`. Baseline on an Apple M1 Pro, served locally, headless Chrome, ready times as medians of five loads; heap and first completion single readings; the other completion times medians of nine:
+2026-12-02. Built as described, with the browser helper in `bench/chrome.mjs`. Baseline on an Apple M1 Pro, served locally, headless Chrome, ready times as medians of five loads; heap and first completion single readings; the other completion times medians of nine:
 
 | Editors | Workers ready | Page ready | Worker heap, all | 300 lines: first completion, later, during an error check |
 |---|---|---|---|---|
