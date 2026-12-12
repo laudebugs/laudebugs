@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with: { node-version: 22 }
       - run: make check-docs
 
@@ -66,7 +66,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: make check-code
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@v6.1.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with: { node-version-file: .nvmrc, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @laudebugs/codemirror-ts check:browser
